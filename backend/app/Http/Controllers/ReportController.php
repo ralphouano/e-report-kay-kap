@@ -23,7 +23,7 @@ class ReportController extends Controller
             'purok' => 'nullable|string|max:100',
             'photos' => 'nullable|array',
             'video' => 'nullable|file|max:15360', // Max 15MB
-            'ai_pre_validated' => 'nullable|boolean'
+            'ai_pre_validated_at' => 'nullable|string'
         ]);
 
         $uploadedPaths = [];
@@ -96,9 +96,22 @@ class ReportController extends Controller
             }
         }
 
-        // 3. AI Relevance Safeguard Check if not pre-validated
-        $preValidated = filter_var($request->input('ai_pre_validated', false), FILTER_VALIDATE_BOOLEAN);
-        if (!$preValidated && !empty($uploadedPaths) && count($photos) > 0) {
+        // 3. AI Relevance Safeguard Check if not recently pre-validated
+        $preValidatedAt = $request->input('ai_pre_validated_at');
+        $isRecentlyValidated = false;
+        if ($preValidatedAt) {
+            try {
+                $validatedTime = \Carbon\Carbon::parse($preValidatedAt);
+                // Pre-validation must be within the last 10 minutes (allowing 2 minutes of future clock skew leeway)
+                if ($validatedTime->isAfter(now()->subMinutes(10)) && $validatedTime->isBefore(now()->addMinutes(2))) {
+                    $isRecentlyValidated = true;
+                }
+            } catch (Exception $e) {
+                // Keep false on parse error
+            }
+        }
+
+        if (!$isRecentlyValidated && !empty($uploadedPaths) && count($photos) > 0) {
             try {
                 $firstPhotoBase64 = preg_replace('/^data:image\/\w+;base64,/', '', $photos[0]['data']);
                 

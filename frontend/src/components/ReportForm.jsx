@@ -17,7 +17,7 @@ export default function ReportForm({ onReportSubmitted }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [hints, setHints] = useState(null);
-  const [aiPreValidated, setAiPreValidated] = useState(false);
+  const [aiPreValidatedAt, setAiPreValidatedAt] = useState(null);
 
   const videoRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -102,7 +102,7 @@ export default function ReportForm({ onReportSubmitted }) {
       };
 
       setCaptures(prev => [...prev, newCapture]);
-      setAiPreValidated(false); // Reset validation flag as media changed
+      setAiPreValidatedAt(null); // Reset validation timestamp as media changed
 
       // Reverse geocode Purok from first capture coordinates
       if (captures.length === 0) {
@@ -132,7 +132,7 @@ export default function ReportForm({ onReportSubmitted }) {
         return;
       }
       setVideoBlob(new Blob(chunks, { type: 'video/mp4' }));
-      setAiPreValidated(false);
+      setAiPreValidatedAt(null);
     };
 
     mediaRecorderRef.current.start();
@@ -158,7 +158,7 @@ export default function ReportForm({ onReportSubmitted }) {
 
   const removePhoto = (idx) => {
     setCaptures(prev => prev.filter((_, i) => i !== idx));
-    setAiPreValidated(false);
+    setAiPreValidatedAt(null);
   };
 
   const handleAnalyzeMedia = async () => {
@@ -204,7 +204,7 @@ export default function ReportForm({ onReportSubmitted }) {
       if (data.description) setDescription(data.description);
       if (data.hints) setHints(data.hints);
       
-      setAiPreValidated(true); // Flag pre-validated to skip second check in Laravel
+      setAiPreValidatedAt(new Date().toISOString()); // Flag pre-validated with current timestamp
       setSuccessMsg('Incident details generated successfully based on your capture.');
     } catch (err) {
       setErrorMsg(err.message || 'Media analysis failed.');
@@ -240,7 +240,7 @@ export default function ReportForm({ onReportSubmitted }) {
       formData.append('title', title);
       formData.append('description', description);
       formData.append('purok', purok || '');
-      formData.append('ai_pre_validated', aiPreValidated ? '1' : '0');
+      formData.append('ai_pre_validated_at', aiPreValidatedAt || '');
 
       captures.forEach((cap, i) => {
         formData.append(`photos[${i}][data]`, cap.data);
@@ -271,7 +271,7 @@ export default function ReportForm({ onReportSubmitted }) {
       setCaptures([]);
       setVideoBlob(null);
       setHints(null);
-      setAiPreValidated(false);
+      setAiPreValidatedAt(null);
       stopCamera();
 
       if (onReportSubmitted) {

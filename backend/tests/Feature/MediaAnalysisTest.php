@@ -79,7 +79,7 @@ class MediaAnalysisTest extends TestCase
                         'lng' => 124.6319
                     ]
                 ],
-                'ai_pre_validated' => false
+                'ai_pre_validated_at' => null
             ]);
 
         $response->assertStatus(422)
