@@ -7,7 +7,7 @@ import HotlineList from './components/HotlineList';
 
 export default function App() {
   const [session, setSession] = useState(null);
-  const [activeTab, setActiveTab] = useState('feed'); // feed, admin, hotlines
+  const [activeTab, setActiveTab] = useState('feed');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const initSession = async () => {
@@ -25,57 +25,75 @@ export default function App() {
 
   return (
     <div className="container">
-      {/* Header Panel */}
-      <header style={{ textAlign: 'center', marginBottom: '2rem', padding: '1.5rem', background: 'linear-gradient(135deg, #1d1d1f, #2c2c2e)', borderRadius: '16px', boxShadow: '0 8px 32px 0 rgba(0, 0, 0, 0.3)' }}>
-        <h1 style={{ margin: 0, fontSize: '1.8rem', fontWeight: 'bold', background: 'linear-gradient(to right, #ffffff, #0071e3)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-          📣 E-Sumbong Brgy. Camaman-an
+      {/* Sleek Minimal Header */}
+      <header style={{ marginBottom: '2.5rem', paddingBottom: '1.25rem', borderBottom: '1px solid var(--border-light)' }}>
+        <h1 style={{ margin: 0, fontSize: '1.8rem', fontWeight: '700', color: 'var(--text-primary)' }}>
+          E-Sumbong Brgy. Camaman-an
         </h1>
-        <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-          Cagayan de Oro City Incident Reporting & AI Routing System
+        <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+          Barangay incident reporting, routing, and geo-hotspot mapping database
         </p>
       </header>
 
-      {/* Navigation Tabs */}
-      <nav style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', backgroundColor: '#1c1c1e', padding: '0.3rem', borderRadius: '10px' }}>
+      {/* Flat Minimalist Tabs */}
+      <nav style={{ display: 'flex', gap: '0.25rem', marginBottom: '2rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '2px' }}>
         <button 
           onClick={() => setActiveTab('feed')}
           style={{
-            flex: 1, padding: '0.6rem', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem',
-            backgroundColor: activeTab === 'feed' ? 'var(--accent)' : 'transparent',
-            color: activeTab === 'feed' ? '#fff' : 'var(--text-muted)',
-            transition: 'all 0.2s ease-in-out'
+            background: 'transparent',
+            border: 'none',
+            borderBottom: activeTab === 'feed' ? '2px solid var(--accent)' : '2px solid transparent',
+            borderRadius: '0px',
+            padding: '0.6rem 1rem',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '0.9rem',
+            color: activeTab === 'feed' ? 'var(--accent)' : 'var(--text-secondary)',
+            transition: 'all 0.15s ease'
           }}
         >
-          🚨 File / View Reports
+          Reports & Submission
         </button>
         <button 
           onClick={() => setActiveTab('hotlines')}
           style={{
-            flex: 1, padding: '0.6rem', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem',
-            backgroundColor: activeTab === 'hotlines' ? 'var(--accent)' : 'transparent',
-            color: activeTab === 'hotlines' ? '#fff' : 'var(--text-muted)',
-            transition: 'all 0.2s ease-in-out'
+            background: 'transparent',
+            border: 'none',
+            borderBottom: activeTab === 'hotlines' ? '2px solid var(--accent)' : '2px solid transparent',
+            borderRadius: '0px',
+            padding: '0.6rem 1rem',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '0.9rem',
+            color: activeTab === 'hotlines' ? 'var(--accent)' : 'var(--text-secondary)',
+            transition: 'all 0.15s ease'
           }}
         >
-          📞 Emergency Directory
+          Emergency Directory
         </button>
         <button 
           onClick={() => setActiveTab('admin')}
           style={{
-            flex: 1, padding: '0.6rem', border: 'none', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem',
-            backgroundColor: activeTab === 'admin' ? 'var(--accent)' : 'transparent',
-            color: activeTab === 'admin' ? '#fff' : 'var(--text-muted)',
-            transition: 'all 0.2s ease-in-out'
+            background: 'transparent',
+            border: 'none',
+            borderBottom: activeTab === 'admin' ? '2px solid var(--accent)' : '2px solid transparent',
+            borderRadius: '0px',
+            padding: '0.6rem 1rem',
+            cursor: 'pointer',
+            fontWeight: '600',
+            fontSize: '0.9rem',
+            color: activeTab === 'admin' ? 'var(--accent)' : 'var(--text-secondary)',
+            transition: 'all 0.15s ease'
           }}
         >
-          🚨 Official Panel
+          Official Workspace
         </button>
       </nav>
 
-      {/* Main Content Area */}
+      {/* Main Panel Routing */}
       <main>
         {activeTab === 'feed' && (
-          <div style={{ display: 'grid', gap: '1.5rem' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '2rem', alignItems: 'start' }}>
             <ReportForm onReportSubmitted={triggerFeedRefresh} />
             <Feed refreshTrigger={refreshTrigger} />
           </div>
@@ -90,8 +108,8 @@ export default function App() {
         )}
       </main>
 
-      <footer style={{ marginTop: '3rem', textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-muted)', paddingBottom: '2rem' }}>
-        <p>E-Sumbong © 2026. Prepared for Barangay Camaman-an Council.</p>
+      <footer style={{ marginTop: '4rem', paddingTop: '1.5rem', borderTop: '1px solid var(--border-light)', textAlign: 'center', fontSize: '0.75rem', color: 'var(--text-secondary)', paddingBottom: '2rem' }}>
+        <p>E-Sumbong Portal. Barangay Camaman-an Council.</p>
       </footer>
     </div>
   );

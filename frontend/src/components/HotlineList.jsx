@@ -28,7 +28,6 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
       return;
     }
 
-    // Try reading all reports endpoint to verify role status
     try {
       const res = await fetch('http://localhost:8000/api/reports/all', {
         headers: { 'Authorization': `Bearer ${token}` }
@@ -61,7 +60,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to save contact. Make sure you are logged in as an official.');
+        throw new Error('Failed to save contact. Ensure you have official clearance.');
       }
 
       setName('');
@@ -75,7 +74,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this hotline number?')) return;
+    if (!window.confirm('Delete this hotline registry number?')) return;
     try {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
@@ -100,27 +99,37 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
 
   return (
     <div className="card">
-      <h3>📞 Barangay Hotline Directory</h3>
-      <p className="subtitle">Emergency responder contacts for Camaman-an</p>
+      <h3 style={{ marginBottom: '0.2rem' }}>Barangay Hotline Directory</h3>
+      <p className="subtitle" style={{ marginBottom: '1.2rem' }}>Active emergency and responder lines for Barangay Camaman-an</p>
 
-      <div style={{ display: 'grid', gap: '0.75rem', margin: '1rem 0' }}>
+      {/* Responsive Grid System: 2 columns on desktop, 1 on mobile */}
+      <div className="hotline-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '1rem', margin: '1.5rem 0' }}>
         {hotlines.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>No hotlines listed yet.</p>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', gridColumn: '1 / -1' }}>No directory contacts listed yet.</p>
         ) : (
           hotlines.map(h => (
-            <div key={h.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: '#2c2c2e', padding: '0.6rem 0.8rem', borderRadius: '8px' }}>
+            <div 
+              key={h.id} 
+              className="flex-between"
+              style={{ 
+                background: '#f8f9fa', 
+                padding: '0.8rem 1rem', 
+                borderRadius: '8px',
+                border: '1px solid var(--border-light)'
+              }}
+            >
               <div>
-                <strong style={{ display: 'block', fontSize: '0.95rem' }}>{h.name}</strong>
-                {h.description && <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{h.description}</span>}
+                <strong style={{ display: 'block', fontSize: '0.9rem', color: 'var(--text-primary)' }}>{h.name}</strong>
+                {h.description && <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{h.description}</span>}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <a href={`tel:${h.number}`} style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: 'bold', fontSize: '1rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                <a href={`tel:${h.number}`} style={{ color: 'var(--accent)', textDecoration: 'none', fontWeight: '700', fontSize: '0.95rem' }}>
                   {h.number}
                 </a>
                 {isOfficial && (
                   <button 
                     onClick={() => handleDelete(h.id)}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.8rem' }}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: '700', fontSize: '0.75rem', padding: 0 }}
                   >
                     Delete
                   </button>
@@ -132,35 +141,32 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
       </div>
 
       {isOfficial && (
-        <div style={{ borderTop: '1px dashed #444', paddingTop: '1rem', marginTop: '1rem' }}>
-          <h4>➕ Add Official Hotline Number</h4>
-          {errorMsg && <p style={{ color: 'var(--danger)', fontSize: '0.85rem' }}>{errorMsg}</p>}
-          <form onSubmit={handleAddHotline} style={{ display: 'grid', gap: '0.6rem' }}>
+        <div style={{ borderTop: '1px solid var(--border-light)', paddingTop: '1.25rem', marginTop: '1.5rem' }}>
+          <h4 style={{ marginBottom: '0.8rem' }}>Add Hotline Number</h4>
+          {errorMsg && <p style={{ color: 'var(--danger)', fontSize: '0.85rem', marginBottom: '0.5rem' }}>{errorMsg}</p>}
+          <form onSubmit={handleAddHotline} style={{ display: 'grid', gap: '0.75rem', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))' }}>
             <input 
               type="text" 
-              placeholder="Agency / Office Name" 
+              placeholder="Agency / Office" 
               value={name} 
               onChange={e => setName(e.target.value)} 
               required
-              style={{ padding: '0.5rem', background: '#121214', border: '1px solid #444', borderRadius: '4px', color: '#fff' }}
             />
             <input 
               type="text" 
-              placeholder="Telephone / Mobile Number" 
+              placeholder="Contact Number" 
               value={number} 
               onChange={e => setNumber(e.target.value)} 
               required
-              style={{ padding: '0.5rem', background: '#121214', border: '1px solid #444', borderRadius: '4px', color: '#fff' }}
             />
             <input 
               type="text" 
               placeholder="Description (Optional)" 
               value={description} 
               onChange={e => setDescription(e.target.value)} 
-              style={{ padding: '0.5rem', background: '#121214', border: '1px solid #444', borderRadius: '4px', color: '#fff' }}
             />
-            <button type="submit" style={{ padding: '0.5rem', backgroundColor: 'var(--accent)', border: 'none', borderRadius: '4px', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>
-              Add Contact
+            <button type="submit" style={{ backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '8px', cursor: 'pointer', gridColumn: '1 / -1', padding: '0.6rem' }}>
+              Add Contact Line
             </button>
           </form>
         </div>

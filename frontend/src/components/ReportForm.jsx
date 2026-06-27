@@ -38,7 +38,7 @@ export default function ReportForm({ onReportSubmitted }) {
         compressedFiles.push(compressed);
       } catch (error) {
         console.error('Image compression failed:', error);
-        setErrorMsg('This image is too large or invalid. Please try another photo or upload a smaller file (Max 500KB after optimization).');
+        setErrorMsg('This image is too large or invalid. Please select another image (Max 500KB after optimization).');
         return;
       }
     }
@@ -51,13 +51,11 @@ export default function ReportForm({ onReportSubmitted }) {
     const file = e.target.files[0];
     if (!file) return;
 
-    // Validate size (15MB max)
     if (file.size > 15 * 1024 * 1024) {
       setErrorMsg('Video file size exceeds the 15MB limit.');
       return;
     }
 
-    // Attempt duration validation via HTML5 video element
     const videoEl = document.createElement('video');
     videoEl.preload = 'metadata';
     videoEl.onloadedmetadata = () => {
@@ -102,9 +100,8 @@ export default function ReportForm({ onReportSubmitted }) {
       }
 
       const reportId = crypto.randomUUID();
-
-      // 1. Upload files to private Supabase storage
       const uploadedPaths = [];
+      
       for (let img of images) {
         const path = `reports/${reportId}/${crypto.randomUUID()}.jpg`;
         const { error } = await supabase.storage.from('incident-media').upload(path, img);
@@ -119,7 +116,6 @@ export default function ReportForm({ onReportSubmitted }) {
         uploadedPaths.push(path);
       }
 
-      // 2. Submit incident report metadata to Laravel backend API
       const response = await fetch('http://localhost:8000/api/reports', {
         method: 'POST',
         headers: {
@@ -141,7 +137,7 @@ export default function ReportForm({ onReportSubmitted }) {
         throw new Error(resData.error || 'Server rejected the report submission.');
       }
 
-      setSuccessMsg('Report submitted successfully! The AI is analyzing the incident.');
+      setSuccessMsg('Report submitted successfully. AI analysis is in progress.');
       setTitle('');
       setDescription('');
       setPurok('');
@@ -161,31 +157,26 @@ export default function ReportForm({ onReportSubmitted }) {
   return (
     <div className="card">
       <form onSubmit={handleSubmit}>
-        <h3>📣 File an Incident Report</h3>
-        <p className="subtitle">Locals can report emergencies or community hazards below</p>
+        <h3 style={{ marginBottom: '0.2rem' }}>File an Incident Report</h3>
+        <p className="subtitle" style={{ marginBottom: '1.2rem' }}>Report community hazards or emergencies to barangay officials</p>
 
-        {errorMsg && <p style={{ color: 'var(--danger)', fontWeight: 'bold' }}>⚠️ {errorMsg}</p>}
-        {successMsg && <p style={{ color: '#30d158', fontWeight: 'bold' }}>✓ {successMsg}</p>}
+        {errorMsg && <p style={{ color: 'var(--danger)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{errorMsg}</p>}
+        {successMsg && <p style={{ color: 'var(--success)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{successMsg}</p>}
 
         <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Title / Main Issue</label>
+          <label className="label">Title</label>
           <input 
             type="text" 
-            placeholder="e.g. Flooded street, Downed power lines" 
+            placeholder="Brief description of the issue" 
             value={title} 
             onChange={e => setTitle(e.target.value)} 
             required 
-            style={{ width: '100%', padding: '0.6rem', background: '#2c2c2e', border: 'none', borderRadius: '6px', color: '#fff', boxSizing: 'border-box' }}
           />
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Purok (Location Zone)</label>
-          <select 
-            value={purok} 
-            onChange={e => setPurok(e.target.value)}
-            style={{ width: '100%', padding: '0.6rem', background: '#2c2c2e', border: 'none', borderRadius: '6px', color: '#fff', boxSizing: 'border-box' }}
-          >
+          <label className="label">Purok</label>
+          <select value={purok} onChange={e => setPurok(e.target.value)}>
             <option value="">Select Purok (Optional)</option>
             <option value="Purok 1">Purok 1</option>
             <option value="Purok 2">Purok 2</option>
@@ -199,42 +190,44 @@ export default function ReportForm({ onReportSubmitted }) {
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Detailed Description ({description.length}/2000 chars)</label>
+          <div className="flex-between" style={{ marginBottom: '0.5rem' }}>
+            <label className="label" style={{ margin: 0 }}>Description</label>
+            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{description.length}/2000 characters</span>
+          </div>
           <textarea 
-            placeholder="Please provide details about the location, scale, and time of the incident..." 
+            placeholder="Provide specific details about the location, scale, and context of the incident..." 
             value={description} 
             onChange={e => setDescription(e.target.value)} 
             maxLength={2000}
             required 
             rows={4}
-            style={{ width: '100%', padding: '0.6rem', background: '#2c2c2e', border: 'none', borderRadius: '6px', color: '#fff', boxSizing: 'border-box', resize: 'vertical' }}
           />
         </div>
 
         <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Photos (Up to 3 JPEGs, auto-compressed to under 500KB)</label>
+          <label className="label">Photos (Max 3, auto-compressed)</label>
           <input 
             type="file" 
             accept="image/*" 
             multiple 
             onChange={handleImageChange}
             disabled={images.length >= 3}
-            style={{ display: 'block', margin: '0.5rem 0' }}
+            style={{ border: 'none', padding: 0 }}
           />
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
             {images.map((img, i) => (
-              <div key={i} style={{ position: 'relative', width: '80px', height: '80px' }}>
+              <div key={i} style={{ position: 'relative', width: '70px', height: '70px' }}>
                 <img 
                   src={URL.createObjectURL(img)} 
-                  alt="preview" 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px' }} 
+                  alt="upload preview" 
+                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} 
                 />
                 <button 
                   type="button" 
                   onClick={() => removeImage(i)}
-                  style={{ position: 'absolute', top: 2, right: 2, background: 'rgba(0,0,0,0.6)', border: 'none', color: '#fff', borderRadius: '50%', cursor: 'pointer', width: '20px', height: '20px', fontSize: '10px' }}
+                  style={{ position: 'absolute', top: -4, right: -4, background: '#1d1d1f', border: 'none', color: '#fff', borderRadius: '50%', cursor: 'pointer', width: '18px', height: '18px', fontSize: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
                 >
-                  X
+                  ×
                 </button>
               </div>
             ))}
@@ -242,21 +235,21 @@ export default function ReportForm({ onReportSubmitted }) {
         </div>
 
         <div style={{ marginBottom: '1.5rem' }}>
-          <label className="label">Video attachment (Max 30 seconds / 15MB)</label>
+          <label className="label">Video attachment (Max 30s / 15MB)</label>
           <input 
             type="file" 
             accept="video/*" 
             onChange={handleVideoChange}
             disabled={!!video}
-            style={{ display: 'block', margin: '0.5rem 0' }}
+            style={{ border: 'none', padding: 0 }}
           />
           {video && (
-            <div style={{ display: 'flex', alignItems: 'center', background: '#2c2c2e', padding: '0.5rem', borderRadius: '6px', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: '0.85rem' }}>📹 {video.name} ({(video.size / (1024 * 1024)).toFixed(2)} MB)</span>
+            <div style={{ display: 'flex', alignItems: 'center', background: '#f5f5f7', border: '1px solid var(--border-light)', padding: '0.5rem 0.75rem', borderRadius: '6px', justifyContent: 'space-between', marginTop: '0.5rem' }}>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>{video.name} ({(video.size / (1024 * 1024)).toFixed(2)} MB)</span>
               <button 
                 type="button" 
                 onClick={removeVideo}
-                style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold' }}
+                style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', padding: 0 }}
               >
                 Remove
               </button>
@@ -267,9 +260,9 @@ export default function ReportForm({ onReportSubmitted }) {
         <button 
           type="submit" 
           disabled={loading}
-          style={{ width: '100%', padding: '0.8rem', backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: 'bold', cursor: 'pointer', fontSize: '1rem' }}
+          style={{ width: '100%', padding: '0.8rem', backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer', fontSize: '0.95rem' }}
         >
-          {loading ? 'Processing & Submitting...' : 'Submit Report'}
+          {loading ? 'Submitting...' : 'Submit Report'}
         </button>
       </form>
     </div>
