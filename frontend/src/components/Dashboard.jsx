@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
+import { API_URL } from '../config';
 
 export default function Dashboard() {
   const [reports, setReports] = useState([]);
@@ -21,7 +22,7 @@ export default function Dashboard() {
         return;
       }
 
-      const res = await fetch('http://localhost:8000/api/reports/all', {
+      const res = await fetch(`${API_URL}/api/reports/all`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 
@@ -72,7 +73,7 @@ export default function Dashboard() {
       const session = await supabase.auth.getSession();
       const token = mockToken || session.data.session?.access_token;
 
-      const res = await fetch(`http://localhost:8000/api/admin/reports/${id}`, {
+      const res = await fetch(`${API_URL}/api/admin/reports/${id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

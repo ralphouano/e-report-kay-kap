@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
+import { API_URL } from '../config';
 
 export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
   const [hotlines, setHotlines] = useState([]);
@@ -11,7 +12,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
 
   const fetchHotlines = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/hotlines');
+      const res = await fetch(`${API_URL}/api/hotlines`);
       if (!res.ok) throw new Error('Could not fetch hotlines.');
       const data = await res.json();
       setHotlines(data);
@@ -29,7 +30,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
     }
 
     try {
-      const res = await fetch('http://localhost:8000/api/reports/all', {
+      const res = await fetch(`${API_URL}/api/reports/all`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
@@ -50,7 +51,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
-      const res = await fetch('http://localhost:8000/api/hotlines', {
+      const res = await fetch(`${API_URL}/api/hotlines`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -79,7 +80,7 @@ export default function HotlineList({ refreshTrigger, onHotlinesUpdated }) {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
-      const res = await fetch(`http://localhost:8000/api/hotlines/${id}`, {
+      const res = await fetch(`${API_URL}/api/hotlines/${id}`, {
         method: 'DELETE',
         headers: { 'Authorization': `Bearer ${token}` }
       });

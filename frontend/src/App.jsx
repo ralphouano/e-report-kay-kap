@@ -9,10 +9,16 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [activeTab, setActiveTab] = useState('feed');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [authError, setAuthError] = useState(false);
 
   const initSession = async () => {
     const activeSession = await initializeAnonymousSession();
-    setSession(activeSession);
+    if (!activeSession) {
+      setAuthError(true);
+    } else {
+      setSession(activeSession);
+      setAuthError(false);
+    }
   };
 
   useEffect(() => {
@@ -34,6 +40,12 @@ export default function App() {
           Barangay incident reporting, routing, and geo-hotspot mapping database
         </p>
       </header>
+
+      {authError && (
+        <div style={{ padding: '0.75rem 1rem', backgroundColor: 'var(--danger-light)', border: '1px solid var(--danger)', borderRadius: '8px', color: 'var(--danger)', fontSize: '0.85rem', marginBottom: '1.5rem', fontWeight: '500' }}>
+          Authentication session not established. Please check your browser console and ensure <strong>Anonymous Sign-ins</strong> are enabled in your Supabase Auth Providers dashboard settings.
+        </div>
+      )}
 
       {/* Flat Minimalist Tabs */}
       <nav style={{ display: 'flex', gap: '0.25rem', marginBottom: '2rem', borderBottom: '1px solid var(--border-light)', paddingBottom: '2px' }}>

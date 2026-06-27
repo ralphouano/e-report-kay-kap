@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabase';
 import { CardSkeleton } from './SkeletonLoader';
+import { API_URL } from '../config';
 
 export default function Feed({ refreshTrigger }) {
   const [reports, setReports] = useState([]);
@@ -9,7 +10,7 @@ export default function Feed({ refreshTrigger }) {
 
   const fetchFeed = async () => {
     try {
-      const res = await fetch('http://localhost:8000/api/reports/feed');
+      const res = await fetch(`${API_URL}/api/reports/feed`);
       if (!res.ok) {
         throw new Error('Could not fetch resolved incidents feed.');
       }

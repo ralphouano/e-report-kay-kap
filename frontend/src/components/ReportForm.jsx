@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import imageCompression from 'browser-image-compression';
 import { supabase } from '../supabase';
+import { API_URL } from '../config';
 
 export default function ReportForm({ onReportSubmitted }) {
   const [title, setTitle] = useState('');
@@ -97,7 +98,7 @@ export default function ReportForm({ onReportSubmitted }) {
       const formData = new FormData();
       formData.append('file', fileToAnalyze);
 
-      const response = await fetch('http://localhost:8000/api/ai/analyze-media', {
+      const response = await fetch(`${API_URL}/api/ai/analyze-media`, {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`
@@ -166,7 +167,7 @@ export default function ReportForm({ onReportSubmitted }) {
         uploadedPaths.push(path);
       }
 
-      const response = await fetch('http://localhost:8000/api/reports', {
+      const response = await fetch(`${API_URL}/api/reports`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
