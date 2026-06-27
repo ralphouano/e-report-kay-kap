@@ -29,7 +29,7 @@ export default function ReportForm({ onReportSubmitted }) {
     setErrorMsg('');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: 1280, height: 720 },
+        video: { facingMode: { ideal: 'environment' }, width: 1280, height: 720 },
         audio: true
       });
       streamRef.current = stream;
