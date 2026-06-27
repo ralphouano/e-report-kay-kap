@@ -61,4 +61,15 @@ class ReportController extends Controller
             ->get();
         return response()->json($userReports);
     }
+
+    public function allReports(Request $request)
+    {
+        $role = $request->attributes->get('supabase_user_role');
+        if ($role !== 'official') {
+            return response()->json(['error' => 'Forbidden'], 403);
+        }
+
+        $all = Report::orderBy('created_at', 'desc')->get();
+        return response()->json($all);
+    }
 }

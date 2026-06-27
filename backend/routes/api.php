@@ -10,6 +10,9 @@ use App\Http\Middleware\EnforceUploadLimits;
 Route::middleware([VerifySupabaseToken::class])->group(function () {
     Route::middleware([EnforceUploadLimits::class])->post('/reports', [ReportController::class, 'store']);
     Route::get('/reports/my', [ReportController::class, 'userReports']);
+    Route::get('/reports/all', [ReportController::class, 'allReports']);
+    Route::put('/admin/reports/{id}', [App\Http\Controllers\AdminController::class, 'updateStatus']);
+    Route::post('/hotlines', [App\Http\Controllers\HotlineController::class, 'store']);
 });
 
 // Public endpoints
