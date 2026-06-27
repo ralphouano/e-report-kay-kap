@@ -20,7 +20,7 @@ class GenerateWeeklyBriefingTest extends TestCase
         $this->artisan('ai:weekly-briefing')
             ->assertExitCode(0);
 
-        Queue::assertDispatched(GenerateWeeklyBriefingJob::class);
+        Queue::assertPushed(GenerateWeeklyBriefingJob::class);
     }
 
     public function test_weekly_briefing_job_inserts_payload_with_period(): void
@@ -45,10 +45,10 @@ class GenerateWeeklyBriefingTest extends TestCase
         $job = new GenerateWeeklyBriefingJob('mock-toon-block', $start, $end);
         $job->handle(app(GeminiService::class));
 
-        $this->assertDatabaseHas('weekly_briefings', [
-            'period_start' => $start,
-            'period_end' => $end
-        ]);
+        $briefing = WeeklyBriefing::first();
+        $this->assertNotNull($briefing);
+        $this->assertStringStartsWith($start, $briefing->period_start);
+        $this->assertStringStartsWith($end, $briefing->period_end);
 
         $briefing = WeeklyBriefing::first();
         $this->assertEquals(10, $briefing->payload['total_reports']);

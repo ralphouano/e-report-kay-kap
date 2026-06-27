@@ -25,8 +25,10 @@ return new class extends Migration {
             $table->timestamps();
         });
 
-        // Add database check constraint for description length
-        DB::statement('ALTER TABLE reports ADD CONSTRAINT check_description_length CHECK (char_length(description) <= 2000);');
+        // Add database check constraint for description length (MySQL specific, skip in SQLite testing)
+        if (DB::getDriverName() !== 'sqlite') {
+            DB::statement('ALTER TABLE reports ADD CONSTRAINT check_description_length CHECK (char_length(description) <= 2000);');
+        }
     }
 
     public function down(): void

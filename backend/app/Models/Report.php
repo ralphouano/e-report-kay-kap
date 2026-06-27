@@ -14,6 +14,10 @@ class Report extends Model
         'user_id',
         'title',
         'description',
+        'category',
+        'duplicate_status',
+        'related_report_ids',
+        'purok',
         'media_urls',
         'status',
         'severity',
@@ -22,6 +26,7 @@ class Report extends Model
     ];
 
     protected $casts = [
-        'media_urls' => 'array'
+        'media_urls' => 'array',
+        'related_report_ids' => 'array'
     ];
 }

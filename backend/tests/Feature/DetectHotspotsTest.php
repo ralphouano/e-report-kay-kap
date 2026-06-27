@@ -21,7 +21,7 @@ class DetectHotspotsTest extends TestCase
         $this->artisan('ai:detect-hotspots')
             ->assertExitCode(0);
 
-        Queue::assertDispatched(DetectHotspotsJob::class);
+        Queue::assertPushed(DetectHotspotsJob::class);
     }
 
     public function test_hotspot_job_inserts_when_hotspots_exist(): void
