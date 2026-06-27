@@ -21,9 +21,13 @@ class VerifySupabaseToken
         $jwtToken = substr($authHeader, 7);
         $supabaseJwtSecret = env('SUPABASE_JWT_SECRET');
 
+        // Decode base64 secret to binary key for signature verification
+        $decodedSecret = base64_decode($supabaseJwtSecret, true);
+        $verificationKey = ($decodedSecret !== false) ? $decodedSecret : $supabaseJwtSecret;
+
         try {
             // Decode token using HS256 matching Supabase default config
-            $decoded = JWT::decode($jwtToken, new Key($supabaseJwtSecret, 'HS256'));
+            $decoded = JWT::decode($jwtToken, new Key($verificationKey, 'HS256'));
             $request->attributes->set('supabase_user_id', $decoded->sub);
             $request->attributes->set('supabase_user_role', $decoded->app_metadata->role ?? 'anonymous');
             return $next($request);
