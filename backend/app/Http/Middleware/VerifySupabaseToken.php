@@ -6,7 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
+use Firebase\JWT\JWK;
 use Exception;
 
 class VerifySupabaseToken
@@ -19,20 +19,29 @@ class VerifySupabaseToken
         }
 
         $jwtToken = substr($authHeader, 7);
-        $supabaseJwtSecret = env('SUPABASE_JWT_SECRET');
-
-        // Decode base64 secret to binary key for signature verification
-        $decodedSecret = base64_decode($supabaseJwtSecret, true);
-        $verificationKey = ($decodedSecret !== false) ? $decodedSecret : $supabaseJwtSecret;
 
         try {
-            // Decode token using HS256 matching Supabase default config
-            $decoded = JWT::decode($jwtToken, new Key($verificationKey, 'HS256'));
+            // Fetch and cache the JWKS public keys from Supabase (1 hour TTL)
+            $supabaseUrl = rtrim(env('SUPABASE_URL'), '/');
+            $jwksUrl = $supabaseUrl . '/auth/v1/.well-known/jwks.json';
+
+            $jwks = cache()->remember('supabase_jwks', 3600, function () use ($jwksUrl) {
+                $response = @file_get_contents($jwksUrl);
+                if ($response === false) {
+                    throw new \RuntimeException('Failed to fetch Supabase JWKS from: ' . $jwksUrl);
+                }
+                return json_decode($response, true);
+            });
+
+            // Parse the JWKS into firebase/php-jwt Key objects (supports RS256, ES256, etc.)
+            $keySet = JWK::parseKeySet($jwks);
+
+            $decoded = JWT::decode($jwtToken, $keySet);
             $request->attributes->set('supabase_user_id', $decoded->sub);
             $request->attributes->set('supabase_user_role', $decoded->app_metadata->role ?? 'anonymous');
             return $next($request);
         } catch (Exception $e) {
-            return response()->json(['error' => 'Unauthorized. Invalid token: ' . $e->getMessage()], Response::HTTP_UNAUTHORIZED);
+            return response()->json(['error' => 'Unauthorized. ' . $e->getMessage()], Response::HTTP_UNAUTHORIZED);
         }
     }
 }
