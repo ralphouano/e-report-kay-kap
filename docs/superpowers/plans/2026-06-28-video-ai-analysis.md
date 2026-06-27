@@ -11,8 +11,10 @@
    * Add `describeVideo(string $fileUri, string $prompt): array` to `GeminiService.php` to query Gemini using video file references.
 2. **Controller Updates:**
    * Modify `MediaAnalysisController` to check if the uploaded file is a video.
+   * Configure `set_time_limit(180)` for video requests to prevent 30-second PHP-FPM execution timeouts during uploads and processing.
    * If video: Upload, poll until ACTIVE, analyze, and return hints.
 3. **Frontend Component Changes:**
+   * Update the captures array keys to use `blob` (instead of `data`) consistently across capturing, mapping, rendering, and submitting in `ReportForm.jsx`.
    * Update the auto-generate button in `ReportForm.jsx` to render if photos OR video exist.
    * Update `handleAnalyzeMedia` to prioritize video, converting the files and displaying appropriate loader text ("Uploading video for analysis...").
 
@@ -308,6 +310,11 @@ class MediaAnalysisController extends Controller
         $mimeType = $file->getMimeType();
         $isVideo = str_starts_with($mimeType, 'video/');
 
+        // Set higher timeout limit to prevent PHP execution halts on processing large videos
+        if ($isVideo) {
+            set_time_limit(180);
+        }
+
         $userRoughNote = $request->input('rough_note', '');
         $capturedAt = $request->input('captured_at', 'unknown');
         $capturedLocation = $request->input('captured_location', 'unknown');
@@ -432,88 +439,8 @@ PROMPT;
 - [ ] **Step 1: Write frontend handleAnalyzeMedia video analysis triggers**
 
 In [ReportForm.jsx](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/frontend/src/components/ReportForm.jsx):
-1. Update the preview button render condition so it shows if `captures.length > 0` OR `videoFile` exists:
-   ```javascript
-   {(captures.length > 0 || videoFile) && (
-     <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1rem' }}>
-       <button
-         type="button"
-         onClick={handleAnalyzeMedia}
-         disabled={analyzing}
-         style={{ width: '100%', padding: '0.5rem', backgroundColor: '#edf4fc', color: 'var(--accent)', border: '1px solid #c8e1ff', borderRadius: '6px', fontSize: '0.85rem', cursor: 'pointer' }}
-       >
-         {analyzing ? 'Analyzing media content...' : 'Auto-Generate Details from Media'}
-       </button>
-     </div>
-   )}
-   ```
-2. Modify `handleAnalyzeMedia` to select the file to analyze (prioritizing `videoFile`), build the payload, and send to the `/analyze-media` endpoint. Update loader text to state `"Uploading video for analysis..."` when uploading video files.
-   ```javascript
-   const handleAnalyzeMedia = async () => {
-     const hasVideo = !!videoFile;
-     const hasPhotos = captures.length > 0;
-     if (!hasVideo && !hasPhotos) return;
-
-     setAnalyzing(true);
-     setErrorMsg('');
-     setSuccessMsg('');
-     setHints(null);
-
-     try {
-       const session = await supabase.auth.getSession();
-       const token = session.data.session?.access_token;
-
-       let fileToAnalyze = null;
-       let capturedAt = new Date().toISOString();
-       let locationString = 'unknown';
-
-       if (hasVideo) {
-         fileToAnalyze = videoFile;
-       } else {
-         const base64 = captures[0].data.split(',')[1];
-         const binary = atob(base64);
-         const array = [];
-         for (let i = 0; i < binary.length; i++) {
-           array.push(binary.charCodeAt(i));
-         }
-         const fileBlob = new Blob([new Uint8Array(array)], { type: 'image/jpeg' });
-         fileToAnalyze = new File([fileBlob], 'capture.jpg', { type: 'image/jpeg' });
-         capturedAt = captures[0].captured_at;
-         locationString = captures[0].lat ? `${captures[0].lat.toFixed(6)}° N, ${captures[0].lng.toFixed(6)}° E` : 'unknown';
-       }
-
-       const formData = new FormData();
-       formData.append('file', fileToAnalyze);
-       formData.append('rough_note', description);
-       formData.append('captured_at', capturedAt);
-       formData.append('captured_location', locationString);
-       formData.append('purok', purok || 'unknown');
-
-       const response = await fetch(`${API_URL}/api/ai/analyze-media`, {
-         method: 'POST',
-         headers: { 'Authorization': `Bearer ${token}` },
-         body: formData
-       });
-
-       const data = await response.json();
-       if (!response.ok) {
-         throw new Error(data.message || data.error || 'Failed to analyze media.');
-       }
-
-       if (data.title) setTitle(data.title);
-       if (data.description) setDescription(data.description);
-       if (data.hints) setHints(data.hints);
-       
-       setAiPreValidatedAt(new Date().toISOString());
-       setSuccessMsg('Incident details generated successfully based on your capture.');
-     } catch (err) {
-       setErrorMsg(err.message || 'Media analysis failed.');
-     } finally {
-       setAnalyzing(false);
-     }
-   };
-   ```
-3. Update the button text inside JSX:
-   ```javascript
-   {analyzing ? (videoFile ? 'Uploading video for analysis...' : 'Analyzing media content...') : 'Auto-Generate Details from Media'}
-   ```
+1. Update state attributes and file captures to consistently map the file object URI under `blob` instead of `data`:
+   * Update captures pushes inside `handlePhotoCapture` to use the key `blob: ev.target.result`.
+   * Update JSX loops and references to read `cap.blob` instead of `cap.data`.
+2. Update the preview button render condition so it shows if `captures.length > 0` OR `videoFile` exists.
+3. Modify `handleAnalyzeMedia` to select the file to analyze (prioritizing `videoFile`), build the payload, and send to the `/analyze-media` endpoint. Update loader text to state `"Uploading video for analysis..."` when uploading video files.
