@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { initializeAnonymousSession } from './supabase';
 import ReportForm from './components/ReportForm';
 import Feed from './components/Feed';
-import Dashboard from './components/Dashboard';
 import HotlineList from './components/HotlineList';
+import AdminPortal from './components/AdminPortal';
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -28,6 +28,13 @@ export default function App() {
   const triggerFeedRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
   };
+
+  // Separate page routing: Render the official Admin Portal if path is /admin
+  const isAdminRoute = window.location.pathname === '/admin';
+
+  if (isAdminRoute) {
+    return <AdminPortal />;
+  }
 
   return (
     <div className="container">
@@ -83,23 +90,6 @@ export default function App() {
         >
           Emergency Directory
         </button>
-        <button 
-          onClick={() => setActiveTab('admin')}
-          style={{
-            background: 'transparent',
-            border: 'none',
-            borderBottom: activeTab === 'admin' ? '2px solid var(--accent)' : '2px solid transparent',
-            borderRadius: '0px',
-            padding: '0.6rem 1rem',
-            cursor: 'pointer',
-            fontWeight: '600',
-            fontSize: '0.9rem',
-            color: activeTab === 'admin' ? 'var(--accent)' : 'var(--text-secondary)',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          Official Workspace
-        </button>
       </nav>
 
       {/* Main Panel Routing */}
@@ -113,10 +103,6 @@ export default function App() {
 
         {activeTab === 'hotlines' && (
           <HotlineList refreshTrigger={refreshTrigger} />
-        )}
-
-        {activeTab === 'admin' && (
-          <Dashboard />
         )}
       </main>
 

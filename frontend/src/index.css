@@ -147,3 +147,24 @@ button {
   background-color: var(--success-light);
   color: var(--success);
 }
+
+/* Inclusive Accessibility Guidelines: Visible Focus Rings & Animations */
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cursor-pointer {
+  cursor: pointer;
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
