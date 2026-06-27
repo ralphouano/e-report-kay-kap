@@ -15,7 +15,7 @@ class GeminiService
             throw new GeminiClassificationException("Gemini API key is not configured.");
         }
 
-        $url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
 
         try {
             $response = Http::timeout(10)->post($url, [
@@ -65,7 +65,7 @@ class GeminiService
             throw new GeminiClassificationException("Gemini API key is not configured.");
         }
 
-        $url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.0-flash:generateContent?key=" . $apiKey;
+        $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" . $apiKey;
 
         try {
             $response = Http::timeout(15)->post($url, [
