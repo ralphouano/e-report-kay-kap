@@ -13,6 +13,7 @@ Route::middleware([VerifySupabaseToken::class])->group(function () {
     Route::get('/reports/all', [ReportController::class, 'allReports']);
     Route::put('/admin/reports/{id}', [App\Http\Controllers\AdminController::class, 'updateStatus']);
     Route::post('/hotlines', [App\Http\Controllers\HotlineController::class, 'store']);
+    Route::post('/ai/analyze-media', [\App\Http\Controllers\MediaAnalysisController::class, 'analyze']);
 });
 
 // Public endpoints

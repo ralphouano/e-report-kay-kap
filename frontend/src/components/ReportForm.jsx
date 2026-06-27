@@ -9,8 +9,10 @@ export default function ReportForm({ onReportSubmitted }) {
   const [images, setImages] = useState([]);
   const [video, setVideo] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+  const [scrapedMetadata, setScrapedMetadata] = useState(null);
 
   const handleImageChange = async (e) => {
     setErrorMsg('');
@@ -72,10 +74,58 @@ export default function ReportForm({ onReportSubmitted }) {
 
   const removeImage = (index) => {
     setImages(prev => prev.filter((_, i) => i !== index));
+    if (images.length <= 1 && !video) setScrapedMetadata(null);
   };
 
   const removeVideo = () => {
     setVideo(null);
+    if (images.length === 0) setScrapedMetadata(null);
+  };
+
+  const handleAnalyzeMedia = async () => {
+    const fileToAnalyze = images[0] || video;
+    if (!fileToAnalyze) return;
+
+    setAnalyzing(true);
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    try {
+      const session = await supabase.auth.getSession();
+      const token = session.data.session?.access_token;
+      
+      const formData = new FormData();
+      formData.append('file', fileToAnalyze);
+
+      const response = await fetch('http://localhost:8000/api/ai/analyze-media', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`
+        },
+        body: formData
+      });
+
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to analyze media.');
+      }
+
+      if (data.title) setTitle(data.title);
+      if (data.description) setDescription(data.description);
+      if (data.purok) setPurok(data.purok);
+      
+      if (data.metadata && (data.metadata.captured_at || data.metadata.gps)) {
+        setScrapedMetadata(data.metadata);
+      } else {
+        setScrapedMetadata({ info: 'No embedded capture metadata available' });
+      }
+
+      setSuccessMsg('Incident details generated successfully based on your attachment.');
+    } catch (err) {
+      setErrorMsg(err.message || 'Media analysis failed.');
+    } finally {
+      setAnalyzing(false);
+    }
   };
 
   const handleSubmit = async (e) => {
@@ -143,6 +193,7 @@ export default function ReportForm({ onReportSubmitted }) {
       setPurok('');
       setImages([]);
       setVideo(null);
+      setScrapedMetadata(null);
 
       if (onReportSubmitted) {
         onReportSubmitted();
@@ -154,6 +205,8 @@ export default function ReportForm({ onReportSubmitted }) {
     }
   };
 
+  const hasMedia = images.length > 0 || !!video;
+
   return (
     <div className="card">
       <form onSubmit={handleSubmit}>
@@ -162,6 +215,84 @@ export default function ReportForm({ onReportSubmitted }) {
 
         {errorMsg && <p style={{ color: 'var(--danger)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{errorMsg}</p>}
         {successMsg && <p style={{ color: 'var(--success)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{successMsg}</p>}
+
+        {/* Media stage section */}
+        <div style={{ marginBottom: '1.25rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
+          <div style={{ marginBottom: '0.75rem' }}>
+            <label className="label" style={{ marginBottom: '0.25rem' }}>Add Photos (Max 3)</label>
+            <input 
+              type="file" 
+              accept="image/*" 
+              multiple 
+              onChange={handleImageChange}
+              disabled={images.length >= 3}
+              style={{ border: 'none', padding: 0 }}
+            />
+            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+              {images.map((img, i) => (
+                <div key={i} style={{ position: 'relative', width: '60px', height: '60px' }}>
+                  <img 
+                    src={URL.createObjectURL(img)} 
+                    alt="upload preview" 
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} 
+                  />
+                  <button 
+                    type="button" 
+                    onClick={() => removeImage(i)}
+                    style={{ position: 'absolute', top: -4, right: -4, background: '#1d1d1f', border: 'none', color: '#fff', borderRadius: '50%', cursor: 'pointer', width: '16px', height: '16px', fontSize: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <label className="label" style={{ marginBottom: '0.25rem' }}>Add Video (Max 30s / 15MB)</label>
+            <input 
+              type="file" 
+              accept="video/*" 
+              onChange={handleVideoChange}
+              disabled={!!video}
+              style={{ border: 'none', padding: 0 }}
+            />
+            {video && (
+              <div style={{ display: 'flex', alignItems: 'center', background: '#fff', border: '1px solid var(--border-light)', padding: '0.4rem 0.6rem', borderRadius: '6px', justifyContent: 'space-between', marginTop: '0.5rem' }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>{video.name} ({(video.size / (1024 * 1024)).toFixed(2)} MB)</span>
+                <button 
+                  type="button" 
+                  onClick={removeVideo}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', padding: 0 }}
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+          </div>
+
+          {hasMedia && (
+            <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1rem' }}>
+              <button
+                type="button"
+                onClick={handleAnalyzeMedia}
+                disabled={analyzing}
+                style={{
+                  width: '100%',
+                  padding: '0.5rem',
+                  backgroundColor: '#edf4fc',
+                  color: 'var(--accent)',
+                  border: '1px solid #c8e1ff',
+                  borderRadius: '6px',
+                  fontSize: '0.85rem',
+                  cursor: 'pointer'
+                }}
+              >
+                {analyzing ? 'Analyzing media content...' : 'Auto-Generate Details from Media'}
+              </button>
+            </div>
+          )}
+        </div>
 
         <div style={{ marginBottom: '1rem' }}>
           <label className="label">Title</label>
@@ -204,58 +335,21 @@ export default function ReportForm({ onReportSubmitted }) {
           />
         </div>
 
-        <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Photos (Max 3, auto-compressed)</label>
-          <input 
-            type="file" 
-            accept="image/*" 
-            multiple 
-            onChange={handleImageChange}
-            disabled={images.length >= 3}
-            style={{ border: 'none', padding: 0 }}
-          />
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-            {images.map((img, i) => (
-              <div key={i} style={{ position: 'relative', width: '70px', height: '70px' }}>
-                <img 
-                  src={URL.createObjectURL(img)} 
-                  alt="upload preview" 
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} 
-                />
-                <button 
-                  type="button" 
-                  onClick={() => removeImage(i)}
-                  style={{ position: 'absolute', top: -4, right: -4, background: '#1d1d1f', border: 'none', color: '#fff', borderRadius: '50%', cursor: 'pointer', width: '18px', height: '18px', fontSize: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
+        {scrapedMetadata && (
+          <div style={{ marginBottom: '1.25rem', padding: '0.75rem', backgroundColor: '#f1f8ff', border: '1px solid #c8e1ff', borderRadius: '8px', fontSize: '0.8rem', color: '#0366d6' }}>
+            {scrapedMetadata.info ? (
+              <span>{scrapedMetadata.info}</span>
+            ) : (
+              <>
+                <strong>Scraped File Metadata:</strong>
+                <ul style={{ margin: '0.25rem 0 0 1.25rem', padding: 0 }}>
+                  {scrapedMetadata.captured_at && <li>Capture Time: {scrapedMetadata.captured_at}</li>}
+                  {scrapedMetadata.gps && <li>GPS Coordinates: {scrapedMetadata.gps.lat.toFixed(6)}, {scrapedMetadata.gps.lng.toFixed(6)}</li>}
+                </ul>
+              </>
+            )}
           </div>
-        </div>
-
-        <div style={{ marginBottom: '1.5rem' }}>
-          <label className="label">Video attachment (Max 30s / 15MB)</label>
-          <input 
-            type="file" 
-            accept="video/*" 
-            onChange={handleVideoChange}
-            disabled={!!video}
-            style={{ border: 'none', padding: 0 }}
-          />
-          {video && (
-            <div style={{ display: 'flex', alignItems: 'center', background: '#f5f5f7', border: '1px solid var(--border-light)', padding: '0.5rem 0.75rem', borderRadius: '6px', justifyContent: 'space-between', marginTop: '0.5rem' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--text-primary)' }}>{video.name} ({(video.size / (1024 * 1024)).toFixed(2)} MB)</span>
-              <button 
-                type="button" 
-                onClick={removeVideo}
-                style={{ background: 'transparent', border: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 'bold', padding: 0 }}
-              >
-                Remove
-              </button>
-            </div>
-          )}
-        </div>
+        )}
 
         <button 
           type="submit" 
