@@ -78,7 +78,7 @@ export default function ReportForm({ onReportSubmitted }) {
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (ev) => resolve({
-          data: ev.target.result,
+          blob: ev.target.result, // Standardized key: blob instead of data
           captured_at: new Date().toISOString(),
           lat,
           lng,
@@ -137,7 +137,10 @@ export default function ReportForm({ onReportSubmitted }) {
   };
 
   const handleAnalyzeMedia = async () => {
-    if (captures.length === 0) return;
+    const hasVideo = !!videoFile;
+    const hasPhotos = captures.length > 0;
+    if (!hasVideo && !hasPhotos) return;
+
     setAnalyzing(true);
     setErrorMsg('');
     setSuccessMsg('');
@@ -147,21 +150,30 @@ export default function ReportForm({ onReportSubmitted }) {
       const session = await supabase.auth.getSession();
       const token = session.data.session?.access_token;
 
-      // Convert capture to File to send to API
-      const base64 = captures[0].data.split(',')[1];
-      const binary = atob(base64);
-      const array = [];
-      for (let i = 0; i < binary.length; i++) {
-        array.push(binary.charCodeAt(i));
+      let fileToAnalyze = null;
+      let capturedAt = new Date().toISOString();
+      let locationString = 'unknown';
+
+      if (hasVideo) {
+        fileToAnalyze = videoFile;
+      } else {
+        const base64 = captures[0].blob.split(',')[1];
+        const binary = atob(base64);
+        const array = [];
+        for (let i = 0; i < binary.length; i++) {
+          array.push(binary.charCodeAt(i));
+        }
+        const fileBlob = new Blob([new Uint8Array(array)], { type: 'image/jpeg' });
+        fileToAnalyze = new File([fileBlob], 'capture.jpg', { type: 'image/jpeg' });
+        capturedAt = captures[0].captured_at;
+        locationString = captures[0].lat ? `${captures[0].lat.toFixed(6)}° N, ${captures[0].lng.toFixed(6)}° E` : 'unknown';
       }
-      const fileBlob = new Blob([new Uint8Array(array)], { type: 'image/jpeg' });
-      const imageFile = new File([fileBlob], 'capture.jpg', { type: 'image/jpeg' });
 
       const formData = new FormData();
-      formData.append('file', imageFile);
+      formData.append('file', fileToAnalyze);
       formData.append('rough_note', description);
-      formData.append('captured_at', captures[0].captured_at);
-      formData.append('captured_location', captures[0].lat ? `${captures[0].lat.toFixed(6)}° N, ${captures[0].lng.toFixed(6)}° E` : 'unknown');
+      formData.append('captured_at', capturedAt);
+      formData.append('captured_location', locationString);
       formData.append('purok', purok || 'unknown');
 
       const response = await fetch(`${API_URL}/api/ai/analyze-media`, {
@@ -218,7 +230,7 @@ export default function ReportForm({ onReportSubmitted }) {
       formData.append('ai_pre_validated_at', aiPreValidatedAt || '');
 
       captures.forEach((cap, i) => {
-        formData.append(`photos[${i}][data]`, cap.data);
+        formData.append(`photos[${i}][data]`, cap.blob);
         formData.append(`photos[${i}][captured_at]`, cap.captured_at);
         formData.append(`photos[${i}][lat]`, cap.lat ? cap.lat.toString() : '');
         formData.append(`photos[${i}][lng]`, cap.lng ? cap.lng.toString() : '');
@@ -343,7 +355,7 @@ export default function ReportForm({ onReportSubmitted }) {
             <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem', justifyContent: 'center' }}>
               {captures.map((cap, i) => (
                 <div key={i} style={{ position: 'relative', width: '60px', height: '60px' }}>
-                  <img src={cap.data} alt="captured preview" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} />
+                  <img src={cap.blob} alt="captured preview" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} />
                   {cap.lat ? (
                     <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'var(--success)', color: '#fff', fontSize: '8px', padding: '1px 3px', borderRadius: '3px', fontWeight: 'bold' }}>📍 GPS</span>
                   ) : (
@@ -361,7 +373,7 @@ export default function ReportForm({ onReportSubmitted }) {
             </div>
           )}
 
-          {captures.length > 0 && (
+          {(captures.length > 0 || videoFile) && (
             <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1rem' }}>
               <button
                 type="button"
@@ -369,7 +381,7 @@ export default function ReportForm({ onReportSubmitted }) {
                 disabled={analyzing}
                 style={{ width: '100%', padding: '0.5rem', backgroundColor: '#edf4fc', color: 'var(--accent)', border: '1px solid #c8e1ff', borderRadius: '6px', fontSize: '0.85rem', cursor: 'pointer' }}
               >
-                {analyzing ? 'Analyzing media content...' : 'Auto-Generate Details from Media'}
+                {analyzing ? (videoFile ? 'Uploading video for analysis...' : 'Analyzing media content...') : 'Auto-Generate Details from Media'}
               </button>
             </div>
           )}

@@ -19,24 +19,73 @@ class MediaAnalysisController extends Controller
         ]);
 
         $file = $request->file('file');
+        $mimeType = $file->getMimeType();
+        $isVideo = str_starts_with($mimeType, 'video/');
+
+        // Set higher timeout limit to prevent PHP execution halts on processing large videos
+        if ($isVideo) {
+            set_time_limit(180);
+        }
+
         $userRoughNote = $request->input('rough_note', '');
         $capturedAt = $request->input('captured_at', 'unknown');
         $capturedLocation = $request->input('captured_location', 'unknown');
         $capturedPurok = $request->input('purok', 'unknown');
 
+        $prompt = $this->buildAnalysisPrompt($userRoughNote, $capturedAt, $capturedLocation, $capturedPurok, $isVideo);
+
         try {
-            $base64 = base64_encode(file_get_contents($file->getRealPath()));
-            $mimeType = $file->getMimeType();
+            if ($isVideo) {
+                // Upload to Gemini File API first and wait for ACTIVE state
+                $fileUri = $gemini->uploadToGeminiFiles($file->getRealPath(), $mimeType);
+                $gemini->waitForFileActive($fileUri);
+                $result = $gemini->describeVideo($fileUri, $prompt);
+            } else {
+                // Image base64 query
+                $base64 = base64_encode(file_get_contents($file->getRealPath()));
+                $result = $gemini->describeMedia($mimeType, $base64, $prompt);
+            }
 
-            $prompt = <<<PROMPT
+            if (!isset($result['is_valid']) || !$result['is_valid']) {
+                return response()->json([
+                    'valid' => false,
+                    'message' => $result['rejection_reason']
+                        ?? "This doesn't appear to be a genuine barangay incident. Please submit actual community concerns only."
+                ], 422);
+            }
+
+            return response()->json([
+                'valid' => true,
+                'title' => $result['title'] ?? '',
+                'description' => $result['description'] ?? '',
+                'hints' => [
+                    'location' => $result['visual_conditions'] ?? null,
+                    'time' => $capturedAt,
+                    'conditions' => $result['infrastructure_affected'] ?? null,
+                ]
+            ]);
+
+        } catch (Exception $e) {
+            return response()->json(['error' => 'Media analysis failed: ' . $e->getMessage()], 500);
+        }
+    }
+
+    private function buildAnalysisPrompt($roughNote, $capturedAt, $location, $purok, $isVideo): string
+    {
+        $mediaType = $isVideo ? 'a video recording' : 'a photo';
+        $durationNote = $isVideo ? 'Analyze the full video duration, not just the first frame.' : '';
+
+        return <<<PROMPT
 You are an assistant helping a Barangay Camaman-an resident file an incident report.
-The resident used their camera to capture this incident directly.
+The resident submitted {$mediaType} of the incident using their device.
 
-Resident's rough note (optional): "{$userRoughNote}"
-Video submitted: false
+Resident's rough note (optional): "{$roughNote}"
+Media type: {$mediaType}
 Capture time: {$capturedAt}
-Capture location: {$capturedLocation}
-Purok: {$capturedPurok}
+Capture location: {$location}
+Purok: {$purok}
+
+{$durationNote}
 
 Your tasks:
 
@@ -88,56 +137,5 @@ Return ONLY this exact JSON schema, no markdown formatting or wrappers:
   "description": "There is serious flooding along the main road in Purok 4 right now. The water is already ankle-deep and rising, and a motorcycle is stranded near the drainage area. Vehicles cannot pass and residents are stuck on both sides."
 }
 PROMPT;
-
-            $result = $gemini->describeMedia($mimeType, $base64, $prompt);
-
-            if (!isset($result['is_valid']) || !$result['is_valid']) {
-                return response()->json([
-                    'valid' => false,
-                    'message' => $result['rejection_reason']
-                        ?? "This doesn't appear to be a genuine barangay incident. Please submit actual community concerns only."
-                ], 422);
-            }
-
-            return response()->json([
-                'valid' => true,
-                'title' => $result['title'] ?? '',
-                'description' => $result['description'] ?? '',
-                'hints' => [
-                    'location' => $result['visual_conditions'] ?? null,
-                    'time' => $capturedAt,
-                    'conditions' => $result['infrastructure_affected'] ?? null,
-                ]
-            ]);
-
-        } catch (Exception $e) {
-            return response()->json(['error' => 'Media analysis failed: ' . $e->getMessage()], 500);
-        }
-    }
-
-    private function getGpsDecimal(array $coordinates, string $ref): ?float
-    {
-        if (count($coordinates) < 3) return null;
-
-        $degrees = $this->rationalToFloat($coordinates[0]);
-        $minutes = $this->rationalToFloat($coordinates[1]);
-        $seconds = $this->rationalToFloat($coordinates[2]);
-
-        $decimal = $degrees + ($minutes / 60.0) + ($seconds / 3600.0);
-        
-        if ($ref === 'S' || $ref === 'W') {
-            $decimal = -$decimal;
-        }
-
-        return $decimal;
-    }
-
-    private function rationalToFloat(string $rational): float
-    {
-        $parts = explode('/', $rational);
-        if (count($parts) === 2 && $parts[1] != 0) {
-            return (float) $parts[0] / (float) $parts[1];
-        }
-        return (float) $rational;
     }
 }
