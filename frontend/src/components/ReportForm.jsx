@@ -14,6 +14,7 @@ export default function ReportForm({ onReportSubmitted }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
   const [scrapedMetadata, setScrapedMetadata] = useState(null);
+  const [hints, setHints] = useState(null);
 
   const handleImageChange = async (e) => {
     setErrorMsg('');
@@ -90,6 +91,7 @@ export default function ReportForm({ onReportSubmitted }) {
     setAnalyzing(true);
     setErrorMsg('');
     setSuccessMsg('');
+    setHints(null);
 
     try {
       const session = await supabase.auth.getSession();
@@ -97,6 +99,7 @@ export default function ReportForm({ onReportSubmitted }) {
       
       const formData = new FormData();
       formData.append('file', fileToAnalyze);
+      formData.append('rough_note', description);
 
       const response = await fetch(`${API_URL}/api/ai/analyze-media`, {
         method: 'POST',
@@ -108,17 +111,19 @@ export default function ReportForm({ onReportSubmitted }) {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to analyze media.');
+        throw new Error(data.message || data.error || 'Failed to analyze media.');
       }
 
       if (data.title) setTitle(data.title);
       if (data.description) setDescription(data.description);
-      if (data.purok) setPurok(data.purok);
-      
-      if (data.metadata && (data.metadata.captured_at || data.metadata.gps)) {
-        setScrapedMetadata(data.metadata);
-      } else {
-        setScrapedMetadata({ info: 'No embedded capture metadata available' });
+      if (data.hints) setHints(data.hints);
+
+      // Auto-extract Purok from location suggestion if matched
+      if (data.hints && data.hints.location) {
+        const match = data.hints.location.match(/Purok\s*([1-8])/i);
+        if (match) {
+          setPurok(`Purok ${match[1]}`);
+        }
       }
 
       setSuccessMsg('Incident details generated successfully based on your attachment.');
@@ -195,6 +200,7 @@ export default function ReportForm({ onReportSubmitted }) {
       setImages([]);
       setVideo(null);
       setScrapedMetadata(null);
+      setHints(null);
 
       if (onReportSubmitted) {
         onReportSubmitted();
@@ -291,6 +297,63 @@ export default function ReportForm({ onReportSubmitted }) {
               >
                 {analyzing ? 'Analyzing media content...' : 'Auto-Generate Details from Media'}
               </button>
+            </div>
+          )}
+
+          {hints && (
+            <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: '#fdf6e2', border: '1px solid #fbeed5', borderRadius: '8px', fontSize: '0.85rem' }}>
+              <strong style={{ color: '#b98d1a', display: 'block', marginBottom: '0.5rem' }}>🤖 AI Suggestions:</strong>
+              {hints.location && (
+                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
+                  📍 Location: <strong>{hints.location}</strong> —{' '}
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      setDescription(prev => {
+                        if (prev.includes(hints.location)) return prev;
+                        return prev + (prev ? '\n' : '') + `Location: ${hints.location}`;
+                      });
+                    }} 
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}
+                  >
+                    Add to description
+                  </button>
+                </p>
+              )}
+              {hints.time && (
+                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
+                  🕐 Time: <strong>{hints.time}</strong> —{' '}
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      setDescription(prev => {
+                        if (prev.includes(hints.time)) return prev;
+                        return prev + (prev ? '\n' : '') + `Estimated Time: ${hints.time}`;
+                      });
+                    }} 
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}
+                  >
+                    Add to description
+                  </button>
+                </p>
+              )}
+              {hints.conditions && (
+                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
+                  ☁️ Conditions: <strong>{hints.conditions}</strong> —{' '}
+                  <button 
+                    type="button" 
+                    onClick={() => {
+                      setDescription(prev => {
+                        if (prev.includes(hints.conditions)) return prev;
+                        return prev + (prev ? '\n' : '') + `Conditions: ${hints.conditions}`;
+                      });
+                    }} 
+                    style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}
+                  >
+                    Add to description
+                  </button>
+                </p>
+              )}
             </div>
           )}
         </div>
