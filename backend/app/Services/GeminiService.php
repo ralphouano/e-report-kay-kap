@@ -2,40 +2,57 @@
 
 namespace App\Services;
 
+use App\Exceptions\GeminiClassificationException;
 use Illuminate\Support\Facades\Http;
 use Exception;
 
 class GeminiService
 {
-    public function analyzeIncident(string $title, string $description): array
+    public function classify(string $prompt): array
     {
-        $apiKey = env('GEMINI_API_KEY');
+        $apiKey = config('services.gemini.key');
+        if (empty($apiKey)) {
+            throw new GeminiClassificationException("Gemini API key is not configured.");
+        }
+
         $url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-pro:generateContent?key=" . $apiKey;
 
-        $systemPrompt = "You are an AI assistant designed to classify barangay safety incidents. Analyze the following incident Title and Description. Return JSON containing 'severity' (string matching exactly low, medium, high, or critical) and 'summary' (string under 120 characters summary of the problem). Do NOT output markdown ticks or other text, return ONLY raw JSON matching this format: {\"severity\": \"medium\", \"summary\": \"description here\"}.";
-
-        // HTTP request with strict 10-second timeout
-        $response = Http::timeout(10)->post($url, [
-            'contents' => [
-                ['parts' => [['text' => $systemPrompt . "\n\nIncident Title: {$title}\nDescription: {$description}"]] ]
-            ],
-            'safetySettings' => [
-                ['category' => 'HARM_CATEGORY_HARASSMENT', 'threshold' => 'BLOCK_MEDIUM_AND_ABOVE'],
-                ['category' => 'HARM_CATEGORY_HATE_SPEECH', 'threshold' => 'BLOCK_MEDIUM_AND_ABOVE']
-            ]
-        ]);
+        try {
+            $response = Http::timeout(10)->post($url, [
+                'contents' => [
+                    ['parts' => [['text' => $prompt]]]
+                ],
+                'safetySettings' => [
+                    ['category' => 'HARM_CATEGORY_HARASSMENT', 'threshold' => 'BLOCK_MEDIUM_AND_ABOVE'],
+                    ['category' => 'HARM_CATEGORY_HATE_SPEECH', 'threshold' => 'BLOCK_MEDIUM_AND_ABOVE']
+                ]
+            ]);
+        } catch (Exception $e) {
+            throw new GeminiClassificationException("Gemini API connection error/timeout: " . $e->getMessage(), 0, $e);
+        }
 
         if ($response->failed()) {
-            throw new Exception("Gemini API request failed: " . $response->body());
+            throw new GeminiClassificationException("Gemini API request failed: " . $response->status() . " " . $response->body());
         }
 
         $data = $response->json();
         $resultText = $data['candidates'][0]['content']['parts'][0]['text'] ?? '';
-        $cleanedJson = trim(str_replace(['```json', '```'], '', $resultText));
+        
+        // Clean out potential markdown markers if returned
+        $cleanedJson = trim($resultText);
+        if (str_starts_with($cleanedJson, '```json')) {
+            $cleanedJson = substr($cleanedJson, 7);
+        } elseif (str_starts_with($cleanedJson, '```')) {
+            $cleanedJson = substr($cleanedJson, 3);
+        }
+        if (str_ends_with($cleanedJson, '```')) {
+            $cleanedJson = substr($cleanedJson, 0, -3);
+        }
+        $cleanedJson = trim($cleanedJson);
 
         $parsed = json_decode($cleanedJson, true);
-        if (!$parsed || !isset($parsed['severity']) || !isset($parsed['summary'])) {
-            throw new Exception("Invalid response structure received from Gemini API: " . $resultText);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            throw new GeminiClassificationException("Failed to decode Gemini response as JSON: " . $resultText);
         }
 
         return $parsed;
