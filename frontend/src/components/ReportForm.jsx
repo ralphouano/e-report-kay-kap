@@ -18,6 +18,8 @@ export default function ReportForm({ onReportSubmitted }) {
   
   const [videoError, setVideoError] = useState(null);
   const [gpsNote, setGpsNote] = useState(null);
+  const [flaggedForReview, setFlaggedForReview] = useState(false);
+  const [flagReason, setFlagReason] = useState('');
 
   const photoInputRef = useRef(null);
   const videoInputRef = useRef(null);
@@ -191,8 +193,16 @@ export default function ReportForm({ onReportSubmitted }) {
       if (data.description) setDescription(data.description);
       if (data.hints) setHints(data.hints);
       
+      if (data.flagged) {
+        setFlaggedForReview(true);
+        setFlagReason(data.flag_reason || 'This media may be AI-generated.');
+        setSuccessMsg(data.flag_reason || 'This media may be AI-generated. An official will review it before publishing.');
+      } else {
+        setFlaggedForReview(false);
+        setFlagReason('');
+        setSuccessMsg('Incident details generated successfully based on your capture.');
+      }
       setAiPreValidatedAt(new Date().toISOString());
-      setSuccessMsg('Incident details generated successfully based on your capture.');
     } catch (err) {
       setErrorMsg(err.message || 'Media analysis failed.');
     } finally {
@@ -228,6 +238,8 @@ export default function ReportForm({ onReportSubmitted }) {
       formData.append('description', description);
       formData.append('purok', purok || '');
       formData.append('ai_pre_validated_at', aiPreValidatedAt || '');
+      formData.append('flagged_for_review', flaggedForReview ? '1' : '0');
+      formData.append('flag_reason', flagReason || '');
 
       captures.forEach((cap, i) => {
         formData.append(`photos[${i}][data]`, cap.blob);
@@ -261,6 +273,8 @@ export default function ReportForm({ onReportSubmitted }) {
       setGpsNote(null);
       setVideoError(null);
       setAiPreValidatedAt(null);
+      setFlaggedForReview(false);
+      setFlagReason('');
 
       if (onReportSubmitted) {
         onReportSubmitted();

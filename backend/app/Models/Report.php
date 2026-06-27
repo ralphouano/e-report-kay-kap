@@ -22,7 +22,12 @@ class Report extends Model
         'status',
         'severity',
         'ai_status',
-        'ai_summary'
+        'ai_summary',
+        'flagged_for_review',
+        'flag_reason',
+        'captured_at',
+        'capture_lat',
+        'capture_lng'
     ];
 
     protected $casts = [
