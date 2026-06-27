@@ -13,6 +13,10 @@ return new class extends Migration {
             $table->uuid('user_id');
             $table->string('title', 255);
             $table->text('description');
+            $table->string('category', 50)->default('other');
+            $table->string('duplicate_status', 20)->default('unique');
+            $table->jsonb('related_report_ids')->default('[]');
+            $table->string('purok', 100)->nullable();
             $table->jsonb('media_urls')->default('[]');
             $table->string('status', 50)->default('pending'); // pending, responding, addressed
             $table->string('severity', 50)->default('unranked'); // unranked, low, medium, high, critical
