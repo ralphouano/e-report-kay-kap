@@ -1,4 +1,4 @@
-# Video AI Analysis Implementation Plan
+# Refined Video AI Analysis Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -6,18 +6,17 @@
 
 **Architecture:**
 1. **Gemini Service Integration:** 
-   * Add `uploadToGeminiFiles(string $videoPath, string $mimeType): string` to `GeminiService.php` to upload videos to the Gemini File API.
+   * Add `uploadToGeminiFiles(string $videoPath, string $mimeType): string` to `GeminiService.php` to upload videos to the Gemini File API using the 2-step resumable protocol.
+   * Add `waitForFileActive(string $fileUri): void` to poll the video status until it transitions to `'ACTIVE'`.
    * Add `describeVideo(string $fileUri, string $prompt): array` to `GeminiService.php` to query Gemini using video file references.
-   * Refactor JSON parsing logic into a reusable `cleanAndDecodeJson` helper.
 2. **Controller Updates:**
    * Modify `MediaAnalysisController` to check if the uploaded file is a video.
-   * If video: Upload to Gemini Files, analyze using `describeVideo`, and return visual conditions.
-   * Update the Gemini prompt to support videos dynamically.
+   * If video: Upload, poll until ACTIVE, analyze, and return hints.
 3. **Frontend Component Changes:**
-   * Modify `ReportForm.jsx` to render the "Auto-Generate Details from Media" button if `videoFile` exists (even if no photos are captured).
-   * Update `handleAnalyzeMedia` to prioritize `videoFile` if present, sending the raw video file to the API.
+   * Update the auto-generate button in `ReportForm.jsx` to render if photos OR video exist.
+   * Update `handleAnalyzeMedia` to prioritize video, converting the files and displaying appropriate loader text ("Uploading video for analysis...").
 
-**Tech Stack:** PHP, Laravel 11, React (Vite), Gemini File API
+**Tech Stack:** PHP, Laravel 11, React (Vite)
 
 ---
 
@@ -26,7 +25,7 @@
 **Files:**
 - Modify: `backend/app/Services/GeminiService.php`
 
-- [ ] **Step 1: Write upload and video query logic**
+- [ ] **Step 1: Write upload, polling, and video query logic**
 
 Replace the contents of [GeminiService.php](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/backend/app/Services/GeminiService.php) with:
 
@@ -113,6 +112,10 @@ class GeminiService
         return $this->cleanAndDecodeJson($resultText);
     }
 
+    /**
+     * Upload video to Gemini File API using the 2-step resumable upload format.
+     * Note: Gemini deletes uploaded files automatically after 48 hours.
+     */
     public function uploadToGeminiFiles(string $videoPath, string $mimeType): string
     {
         $apiKey = config('services.gemini.key');
@@ -120,22 +123,88 @@ class GeminiService
             throw new GeminiClassificationException("Gemini API key is not configured.");
         }
 
+        $videoData = file_get_contents($videoPath);
+        $numBytes = strlen($videoData);
+
+        // Step 1: Initiate upload and get upload URL
         try {
-            $response = Http::timeout(60)
-                ->withHeaders(['X-Goog-Upload-Protocol' => 'multipart'])
-                ->attach('file', file_get_contents($videoPath), 'video.mp4', [
-                    'Content-Type' => $mimeType
+            $initResponse = Http::timeout(30)
+                ->withHeaders([
+                    'X-Goog-Upload-Protocol' => 'resumable',
+                    'X-Goog-Upload-Command' => 'start',
+                    'X-Goog-Upload-Header-Content-Length' => $numBytes,
+                    'X-Goog-Upload-Header-Content-Type' => $mimeType,
+                    'Content-Type' => 'application/json',
                 ])
-                ->post("https://generativelanguage.googleapis.com/v1beta/files?key=" . $apiKey);
+                ->post("https://generativelanguage.googleapis.com/upload/v1beta/files?key={$apiKey}", [
+                    'file' => ['display_name' => 'incident-video']
+                ]);
         } catch (Exception $e) {
-            throw new GeminiClassificationException("Gemini File API connection error: " . $e->getMessage(), 0, $e);
+            throw new GeminiClassificationException("Gemini File API initialization error: " . $e->getMessage(), 0, $e);
         }
 
-        if ($response->failed()) {
-            throw new GeminiClassificationException("Gemini File upload request failed: " . $response->status() . " " . $response->body());
+        if ($initResponse->failed()) {
+            throw new GeminiClassificationException('Gemini File API init failed: ' . $initResponse->body());
         }
 
-        return $response->json('file.uri');
+        $uploadUrl = $initResponse->header('X-Goog-Upload-URL');
+
+        // Step 2: Upload the actual bytes (120 seconds timeout for slower mobile connections)
+        try {
+            $uploadResponse = Http::timeout(120)
+                ->withHeaders([
+                    'Content-Length' => $numBytes,
+                    'X-Goog-Upload-Offset' => 0,
+                    'X-Goog-Upload-Command' => 'upload, finalize',
+                ])
+                ->withBody($videoData, $mimeType)
+                ->post($uploadUrl);
+        } catch (Exception $e) {
+            throw new GeminiClassificationException("Gemini File upload connection error: " . $e->getMessage(), 0, $e);
+        }
+
+        if ($uploadResponse->failed()) {
+            throw new GeminiClassificationException('Gemini File upload failed: ' . $uploadResponse->body());
+        }
+
+        $uri = $uploadResponse->json('file.uri');
+        if (empty($uri)) {
+            throw new GeminiClassificationException('Gemini File URI missing from response.');
+        }
+
+        return $uri;
+    }
+
+    /**
+     * Poll the Gemini File API until the file is fully processed (ACTIVE).
+     */
+    public function waitForFileActive(string $fileUri): void
+    {
+        $apiKey = config('services.gemini.key');
+        $fileName = str_replace('https://generativelanguage.googleapis.com/v1beta/', '', $fileUri);
+
+        $attempts = 0;
+        while ($attempts < 10) {
+            try {
+                $response = Http::timeout(10)
+                    ->get("https://generativelanguage.googleapis.com/v1beta/{$fileName}?key={$apiKey}");
+            } catch (Exception $e) {
+                // Fail silently on timeout and continue retry
+            }
+
+            if (isset($response)) {
+                $state = $response->json('state');
+                if ($state === 'ACTIVE') return;
+                if ($state === 'FAILED') {
+                    throw new GeminiClassificationException('Gemini file processing failed.');
+                }
+            }
+
+            sleep(2);
+            $attempts++;
+        }
+
+        throw new GeminiClassificationException('Gemini file processing timed out.');
     }
 
     public function describeVideo(string $fileUri, string $prompt): array
@@ -212,7 +281,7 @@ class GeminiService
 
 - [ ] **Step 1: Write video handler in MediaAnalysisController**
 
-Replace the contents of [MediaAnalysisController.php](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/backend/app/Http/Controllers/MediaAnalysisController.php) with the following implementation:
+Replace the contents of [MediaAnalysisController.php](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/backend/app/Http/Controllers/MediaAnalysisController.php) with:
 
 ```php
 <?php
@@ -248,8 +317,9 @@ class MediaAnalysisController extends Controller
 
         try {
             if ($isVideo) {
-                // Upload to Gemini File API first
+                // Upload to Gemini File API first and wait for ACTIVE state
                 $fileUri = $gemini->uploadToGeminiFiles($file->getRealPath(), $mimeType);
+                $gemini->waitForFileActive($fileUri);
                 $result = $gemini->describeVideo($fileUri, $prompt);
             } else {
                 // Image base64 query
@@ -377,7 +447,7 @@ In [ReportForm.jsx](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/frontend/src/compo
      </div>
    )}
    ```
-2. Modify `handleAnalyzeMedia` to select the file to analyze (prioritizing `videoFile`), build the payload, and send to the `/analyze-media` endpoint.
+2. Modify `handleAnalyzeMedia` to select the file to analyze (prioritizing `videoFile`), build the payload, and send to the `/analyze-media` endpoint. Update loader text to state `"Uploading video for analysis..."` when uploading video files.
    ```javascript
    const handleAnalyzeMedia = async () => {
      const hasVideo = !!videoFile;
@@ -442,4 +512,8 @@ In [ReportForm.jsx](file:///d:/E-Sumbong%20Brgy.%20Camaman-an/frontend/src/compo
        setAnalyzing(false);
      }
    };
+   ```
+3. Update the button text inside JSX:
+   ```javascript
+   {analyzing ? (videoFile ? 'Uploading video for analysis...' : 'Analyzing media content...') : 'Auto-Generate Details from Media'}
    ```
