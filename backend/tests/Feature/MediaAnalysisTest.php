@@ -18,10 +18,13 @@ class MediaAnalysisTest extends TestCase
             $mock->shouldReceive('describeMedia')
                 ->once()
                 ->andReturn([
+                    'is_valid' => true,
+                    'rejection_reason' => null,
+                    'extracted_location' => 'Purok 4',
+                    'extracted_time' => 'Around 3PM',
+                    'extracted_conditions' => 'flooded street',
                     'title' => 'Flooding in Camaman-an',
-                    'description' => 'Severe flood waters rising on the streets.',
-                    'inferred_purok' => 'Purok 4',
-                    'inferred_category' => 'flood'
+                    'description' => 'Severe flood waters rising on the streets.'
                 ]);
         });
 
@@ -36,18 +39,18 @@ class MediaAnalysisTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonStructure([
+                'valid',
                 'title',
                 'description',
-                'purok',
-                'category',
-                'metadata' => [
-                    'captured_at',
-                    'gps'
+                'hints' => [
+                    'location',
+                    'time',
+                    'conditions'
                 ]
             ]);
 
+        $this->assertTrue($response->json('valid'));
         $this->assertEquals('Flooding in Camaman-an', $response->json('title'));
-        $this->assertEquals('Purok 4', $response->json('purok'));
-        $this->assertEquals('flood', $response->json('category'));
+        $this->assertEquals('Purok 4', $response->json('hints.location'));
     }
 }

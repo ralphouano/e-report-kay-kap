@@ -12,9 +12,11 @@ class MediaAnalysisController extends Controller
     {
         $request->validate([
             'file' => 'required|file|max:20480', // Support up to 20MB files
+            'rough_note' => 'nullable|string|max:2000'
         ]);
 
         $file = $request->file('file');
+        $userRoughNote = $request->input('rough_note', '');
         
         // 1. Scrape EXIF metadata if it's a compatible image
         $exif = null;
@@ -52,30 +54,74 @@ class MediaAnalysisController extends Controller
             $mimeType = $file->getMimeType();
 
             $prompt = <<<PROMPT
-You are a multimodal incident analyzer for Barangay Camaman-an.
-Analyze this uploaded media and describe the incident shown.
+You are an assistant helping a Barangay Camaman-an resident describe an incident they witnessed or experienced.
 
-Generate a JSON object matching this schema. Return ONLY raw JSON, no markdown formatting:
+Analyze the provided image and the resident's rough note (if any).
+
+Rough note from resident: "{$userRoughNote}"
+
+Your tasks:
+
+TASK 1 — RELEVANCE CHECK
+Determine if this image and note represent a genuine barangay incident or concern.
+Genuine concerns include: flooding, fire, road damage, crime, garbage, broken infrastructure, 
+public disturbance, health hazards, accidents, or any real community problem.
+
+NOT genuine: memes, jokes, screenshots of apps/websites, selfies with no incident, 
+unrelated personal photos, test submissions, or anything clearly outside barangay concerns.
+
+If NOT genuine, set "is_valid": false and fill "rejection_reason" only. Leave all other fields null.
+
+TASK 2 — METADATA EXTRACTION (only if valid)
+Extract any available metadata visible in or inferable from the image:
+- Location clues: street signs, landmarks, barangay zone indicators, purok markers visible in image
+- Time clues: timestamps, shadows suggesting time of day, date overlays on image
+- Weather/conditions: visible rain, smoke, fire, flooding, darkness
+- Device metadata if visible: any overlaid timestamp from camera app
+
+TASK 3 — REPORTER POV DESCRIPTION (only if valid)
+Write the title and description as if the RESIDENT is reporting it themselves.
+- First person perspective ("I saw...", "There is...", "We noticed...")
+- Conversational but clear English
+- Factual, based only on what is visible or stated
+- Do NOT mention screenshots, apps, or image analysis language
+- Do NOT say "The image shows..." or "This media depicts..."
+- Title: under 60 characters, present tense
+- Description: 2-3 sentences, what they see, where, and why it matters
+
+Return ONLY this exact JSON schema, no markdown formatting or wrappers:
 {
-  "title": "A short, descriptive title under 10 words",
-  "description": "A clear, objective description under 150 words of what incident is happening in the media",
-  "inferred_purok": "Select one: Purok 1, Purok 2, Purok 3, Purok 4, Purok 5, Purok 6, Purok 7, Purok 8, or null if unknown",
-  "inferred_category": "Select one: flood, fire, crime, infrastructure, health, noise, environment, disaster, or other"
+  "is_valid": true,
+  "rejection_reason": null,
+  "extracted_location": "Purok 4 near covered court" or null,
+  "extracted_time": "Around 3PM based on shadows" or null,
+  "extracted_conditions": "Heavy rain, flooded street" or null,
+  "title": "Flooded Road Blocking Purok 4 Entry",
+  "description": "I noticed the road leading to our covered court is completely flooded after the heavy rain. The water is knee-deep and vehicles can no longer pass through. This has been ongoing for over an hour and residents cannot get in or out safely."
 }
 PROMPT;
 
-            $aiData = $gemini->describeMedia($mimeType, $base64, $prompt);
+            $result = $gemini->describeMedia($mimeType, $base64, $prompt);
+
+            if (!isset($result['is_valid']) || !$result['is_valid']) {
+                return response()->json([
+                    'valid' => false,
+                    'message' => $result['rejection_reason']
+                        ?? "This doesn't appear to be a barangay incident. Please submit actual community concerns only."
+                ], 422);
+            }
 
             return response()->json([
-                'title' => $aiData['title'] ?? '',
-                'description' => $aiData['description'] ?? '',
-                'purok' => $aiData['inferred_purok'] ?? null,
-                'category' => $aiData['inferred_category'] ?? 'other',
-                'metadata' => [
-                    'captured_at' => $capturedAt,
-                    'gps' => ($lat && $lng) ? ['lat' => $lat, 'lng' => $lng] : null
+                'valid' => true,
+                'title' => $result['title'] ?? '',
+                'description' => $result['description'] ?? '',
+                'hints' => [
+                    'location' => $result['extracted_location'] ?? null,
+                    'time' => $result['extracted_time'] ?? null,
+                    'conditions' => $result['extracted_conditions'] ?? null,
                 ]
             ]);
+
         } catch (Exception $e) {
             return response()->json(['error' => 'Media analysis failed: ' . $e->getMessage()], 500);
         }
