@@ -6,10 +6,21 @@ export const CardSkeleton = ({ loading, children }) => (
     name="resolved-incident-card" 
     loading={loading} 
     fallback={
-      <div className="card boneyard" style={{ height: '120px', display: 'flex', flexDirection: 'column', gap: '10px', justifyContent: 'center' }}>
-        <div className="boneyard-line" style={{ height: '18px', backgroundColor: '#e5e5ea', width: '35%', borderRadius: '4px' }}></div>
-        <div className="boneyard-line" style={{ height: '12px', backgroundColor: '#eaeaea', width: '80%', borderRadius: '4px' }}></div>
-        <div className="boneyard-line" style={{ height: '12px', backgroundColor: '#eaeaea', width: '55%', borderRadius: '4px' }}></div>
+      <div 
+        className="card glass" 
+        style={{ 
+          height: '130px', 
+          display: 'flex', 
+          flexDirection: 'column', 
+          gap: '12px', 
+          justifyContent: 'center',
+          borderRadius: '12px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.02)'
+        }}
+      >
+        <div className="shimmer-line" style={{ height: '18px', width: '35%' }}></div>
+        <div className="shimmer-line" style={{ height: '12px', width: '80%' }}></div>
+        <div className="shimmer-line" style={{ height: '12px', width: '55%' }}></div>
       </div>
     }
   >
