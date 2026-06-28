@@ -34,18 +34,57 @@ class MediaAnalysisController extends Controller
 
         $prompt = $this->buildAnalysisPrompt($userRoughNote, $capturedAt, $capturedLocation, $capturedPurok, $isVideo);
 
-        try {
-            if ($isVideo) {
-                // Upload to Gemini File API first and wait for ACTIVE state
-                $fileUri = $gemini->uploadToGeminiFiles($file->getRealPath(), $mimeType);
-                $gemini->waitForFileActive($fileUri);
-                $result = $gemini->describeVideo($fileUri, $prompt);
-            } else {
-                // Image base64 query
-                $base64 = base64_encode(file_get_contents($file->getRealPath()));
-                $result = $gemini->describeMedia($mimeType, $base64, $prompt);
-            }
+        $maxAttempts = 3;
+        $backoff = [3, 8]; // Wait 3s then 8s between retries
+        $lastException = null;
+        $result = null;
 
+        for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+            try {
+                if ($isVideo) {
+                    // Upload to Gemini File API first and wait for ACTIVE state
+                    $fileUri = $gemini->uploadToGeminiFiles($file->getRealPath(), $mimeType);
+                    $gemini->waitForFileActive($fileUri);
+                    $result = $gemini->describeVideo($fileUri, $prompt);
+                } else {
+                    // Image base64 query
+                    $base64 = base64_encode(file_get_contents($file->getRealPath()));
+                    $result = $gemini->describeMedia($mimeType, $base64, $prompt);
+                }
+
+                // Success — break out of retry loop
+                break;
+
+            } catch (Exception $e) {
+                $lastException = $e;
+
+                // Only retry on 503 / Unavailable / Service Unavailable / High Demand
+                $errMessage = $e->getMessage();
+                $isServiceUnavailable = str_contains($errMessage, '503') || 
+                                        str_contains($errMessage, 'UNAVAILABLE') || 
+                                        str_contains($errMessage, 'high demand') ||
+                                        str_contains($errMessage, 'Unavailable') ||
+                                        str_contains($errMessage, 'overloaded');
+
+                if (!$isServiceUnavailable) {
+                    throw $e;
+                }
+
+                if ($attempt < $maxAttempts) {
+                    sleep($backoff[$attempt - 1] ?? 8);
+                    continue;
+                }
+            }
+        }
+
+        if ($result === null) {
+            // All retries exhausted — tell user to try again
+            return response()->json([
+                'error' => 'Gemini is temporarily unavailable due to high demand. Please try again in a moment.'
+            ], 503);
+        }
+
+        try {
             if (!isset($result['is_valid']) || !$result['is_valid']) {
                 return response()->json([
                     'valid' => false,

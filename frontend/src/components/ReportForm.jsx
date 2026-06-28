@@ -185,6 +185,11 @@ export default function ReportForm({ onReportSubmitted }) {
       });
 
       const data = await response.json();
+      if (response.status === 503) {
+        setErrorMsg('AI analysis is temporarily busy. Please wait a moment and try again.');
+        return;
+      }
+
       if (!response.ok) {
         throw new Error(data.message || data.error || 'Failed to analyze media.');
       }
