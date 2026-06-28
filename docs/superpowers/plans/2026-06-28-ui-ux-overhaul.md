@@ -20,8 +20,9 @@
      * **Dashboard:** Key KPIs (total, pending, active, resolved, flagged counts) and recent activity quick-view list.
      * **Incident Management:** Incident audit list, multi-category searches, details inspector drawer.
      * **Incident Analytics:** Purok incident distribution charts, category breakdowns, monthly/weekly trends (built using lightweight CSS/SVG data bars to keep load times instantaneous).
-     * **Notification Hub:** Live logs overview, alarm volume control settings.
-     * **Hotline Settings:** Emergency telephone directories CRUD manager.
+      * **Notification Hub:** Live logs overview, alarm volume control settings.
+      * **Hotline Settings:** Emergency telephone directories CRUD manager.
+      * **Profile & Settings:** Display official account information (ID, Email, Role claim) and administrative preferences (theme toggles, notification preferences, session logs).
 
 3. **Reporter UI Redesign (`/`):**
    * Redesign the report form as a multi-step stepper wizard (1: Snap Media, 2: Auto-Generate Details, 3: Verify & Submit).
@@ -46,7 +47,7 @@
 - Modify: `frontend/src/components/AdminPortal.jsx`
 
 - [ ] **Step 1: Refactor AdminPortal structure with panels state and sidebar**
-  Implement the sidebar navigation menu and mount the correct panels based on the active state (`dashboard`, `management`, `analytics`, `notifications`, `hotlines`).
+  Implement the sidebar navigation menu and mount the correct panels based on the active state (`dashboard`, `management`, `analytics`, `notifications`, `hotlines`, `settings`).
 - [ ] **Step 2: Implement Dashboard overview panel**
   Provide metric cards and activity lists.
 - [ ] **Step 3: Implement Incident Management panel**
@@ -55,6 +56,8 @@
   Render visual representation metrics of incidents by Purok zone and incident categories.
 - [ ] **Step 5: Implement Notification Hub panel**
   Include sound toggles and logs.
+- [ ] **Step 6: Implement Profile & Settings panel**
+  Create fields to show profile metadata claims (User ID, Email, Role status) and allow changing theme preferences (Light/Dark mode) or clearing cached sessions.
 
 ---
 
