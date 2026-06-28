@@ -2,11 +2,50 @@ import React, { useState, useRef } from 'react';
 import { supabase } from '../supabase';
 import { API_URL } from '../config';
 
+// Premium SVG Icons (No Emojis)
+const CameraIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+    <circle cx="12" cy="13" r="4"></circle>
+  </svg>
+);
+
+const VideoIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polygon points="23 7 16 12 23 17 23 7"></polygon>
+    <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+  </svg>
+);
+
+const TrashIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <polyline points="3 6 5 6 21 6"></polyline>
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+  </svg>
+);
+
+const ShieldAlertIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+    <line x1="12" y1="8" x2="12" y2="12"></line>
+    <line x1="12" y1="16" x2="12.01" y2="16"></line>
+  </svg>
+);
+
+const SparklesIcon = () => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m11.314 11.314l.707-.707M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"></path>
+  </svg>
+);
+
 export default function ReportForm({ onReportSubmitted }) {
+  // Stepper Wizard State: 1 = Capture Media, 2 = AI Details, 3 = Purok & Submit
+  const [currentStep, setCurrentStep] = useState(1);
+
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [purok, setPurok] = useState('');
-  const [captures, setCaptures] = useState([]); // Max 5 captures
+  const [captures, setCaptures] = useState([]);
   const [videoFile, setVideoFile] = useState(null);
   
   const [loading, setLoading] = useState(false);
@@ -26,13 +65,11 @@ export default function ReportForm({ onReportSubmitted }) {
 
   const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
 
-  // Fetch Purok name from reverse geocoding coordinates
-  const fetchPurokFromGps = async (lat, lng) => {
+  // reverse geocode Purok from first capture coordinates
+  const fetchPurokFromCoordinates = async (lat, lng) => {
     try {
       const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&addressdetails=1`, {
-        headers: {
-          'User-Agent': 'E-Sumbong-App/1.0'
-        }
+        headers: { 'User-Agent': 'E-Sumbong-App/1.0' }
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -55,11 +92,10 @@ export default function ReportForm({ onReportSubmitted }) {
     const remaining = 5 - captures.length;
     const toProcess = files.slice(0, remaining);
 
-    // GPS optional — silent fail
     let lat = null, lng = null;
     try {
-      const position = await new Promise((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
+      const position = await new Promise((res, rej) => {
+        navigator.geolocation.getCurrentPosition(res, rej, {
           enableHighAccuracy: true,
           timeout: 5000
         });
@@ -68,19 +104,18 @@ export default function ReportForm({ onReportSubmitted }) {
       lng = position.coords.longitude;
       setGpsNote(null);
       
-      // Auto-geocode Purok using first photo location
       if (captures.length === 0) {
-        fetchPurokFromGps(lat, lng);
+        fetchPurokFromCoordinates(lat, lng);
       }
     } catch (err) {
-      setGpsNote('📍 Location not attached — GPS unavailable or permission denied.');
+      setGpsNote('📍 GPS coordinates unavailable or permission denied.');
     }
 
     const newCaptures = await Promise.all(toProcess.map(file => {
       return new Promise((resolve) => {
         const reader = new FileReader();
         reader.onload = (ev) => resolve({
-          blob: ev.target.result, // Standardized key: blob instead of data
+          blob: ev.target.result,
           captured_at: new Date().toISOString(),
           lat,
           lng,
@@ -91,8 +126,8 @@ export default function ReportForm({ onReportSubmitted }) {
     }));
 
     setCaptures(prev => [...prev, ...newCaptures].slice(0, 5));
-    setAiPreValidatedAt(null); // Reset prevalidation on new photos
-    e.target.value = ''; // Reset input to allow duplicate selection
+    setAiPreValidatedAt(null); // Reset prevalidation timestamp
+    e.target.value = '';
   };
 
   const handleVideoCapture = (e) => {
@@ -111,17 +146,17 @@ export default function ReportForm({ onReportSubmitted }) {
       const duration = tempVideo.duration;
 
       if (duration < 5) {
-        setVideoError('Video is too short. Minimum is 5 seconds.');
+        setVideoError('Video is too short. Minimum duration is 5s.');
         e.target.value = '';
         return;
       }
       if (duration > 20) {
-        setVideoError('Video exceeds 20 seconds. Please record or trim to under 20 seconds.');
+        setVideoError('Video is too long. Maximum duration is 20s.');
         e.target.value = '';
         return;
       }
       if (file.size > 15 * 1024 * 1024) {
-        setVideoError('Video exceeds 15MB. Please use a shorter or lower quality clip.');
+        setVideoError('Video size exceeds 15MB upload limit.');
         e.target.value = '';
         return;
       }
@@ -131,7 +166,7 @@ export default function ReportForm({ onReportSubmitted }) {
     };
 
     tempVideo.onerror = () => {
-      setVideoError('Could not read video file. Please try a different format.');
+      setVideoError('Could not process video file.');
       e.target.value = '';
     };
 
@@ -215,7 +250,7 @@ export default function ReportForm({ onReportSubmitted }) {
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleSubmitReport = async (e) => {
     e.preventDefault();
     setLoading(true);
     setErrorMsg('');
@@ -280,6 +315,7 @@ export default function ReportForm({ onReportSubmitted }) {
       setAiPreValidatedAt(null);
       setFlaggedForReview(false);
       setFlagReason('');
+      setCurrentStep(1);
 
       if (onReportSubmitted) {
         onReportSubmitted();
@@ -291,177 +327,310 @@ export default function ReportForm({ onReportSubmitted }) {
     }
   };
 
+  const removePhotoCapture = (idx) => {
+    setCaptures(prev => prev.filter((_, i) => i !== idx));
+    setAiPreValidatedAt(null);
+  };
+
+  const removeVideoFile = () => {
+    setVideoFile(null);
+    setVideoError(null);
+    setAiPreValidatedAt(null);
+  };
+
   return (
-    <div className="card">
-      <form onSubmit={handleSubmit}>
-        <h3 style={{ marginBottom: '0.2rem' }}>File an Incident Report</h3>
-        <p className="subtitle" style={{ marginBottom: '1.2rem' }}>Capture incident details using your device camera</p>
+    <div className="card glass" style={{ padding: '2rem', borderRadius: '16px', position: 'relative' }}>
+      
+      {/* Step Indicator Header */}
+      <div className="stepper" aria-label="Incident Report Wizard Steps">
+        <div className={`step-item ${currentStep >= 1 ? 'active' : ''} ${currentStep > 1 ? 'completed' : ''}`}>1</div>
+        <div className={`step-item ${currentStep >= 2 ? 'active' : ''} ${currentStep > 2 ? 'completed' : ''}`}>2</div>
+        <div className={`step-item ${currentStep >= 3 ? 'active' : ''}`}>3</div>
+      </div>
 
-        {errorMsg && <p style={{ color: 'var(--danger)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{errorMsg}</p>}
-        {successMsg && <p style={{ color: 'var(--success)', fontWeight: '600', marginBottom: '1rem', fontSize: '0.9rem' }}>{successMsg}</p>}
+      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.75rem', fontWeight: '700', color: 'var(--text-secondary)', marginBottom: '1.75rem', marginTop: '-0.75rem', padding: '0 0.5rem' }}>
+        <span>Media Capture</span>
+        <span>AI Assessment</span>
+        <span>Submit Report</span>
+      </div>
 
-        {/* Capture Controls wrapper */}
-        <div style={{ marginBottom: '1.25rem', padding: '1rem', backgroundColor: '#f8f9fa', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-          <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'center', marginBottom: '0.5rem' }}>
-            <button
-              type="button"
-              onClick={() => photoInputRef.current?.click()}
-              disabled={captures.length >= 5}
-              style={{ padding: '0.5rem 1rem', backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}
-            >
-              📷 {isMobile ? 'Take Photo' : 'Upload Photo'} ({captures.length}/5)
-            </button>
+      {errorMsg && (
+        <div role="alert" style={{ padding: '0.75rem 1rem', background: 'var(--danger-light)', border: '1px solid var(--danger)', borderRadius: '8px', color: 'var(--danger)', fontSize: '0.85rem', marginBottom: '1.25rem', fontWeight: '600' }}>
+          {errorMsg}
+        </div>
+      )}
 
-            <button
-              type="button"
-              onClick={() => videoInputRef.current?.click()}
-              disabled={!!videoFile}
-              style={{ padding: '0.5rem 1rem', backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem' }}
-            >
-              🎥 {videoFile ? 'Video Added ✓' : isMobile ? 'Record Video' : 'Upload Video'}
-            </button>
+      {successMsg && (
+        <div role="status" style={{ padding: '0.75rem 1rem', background: 'var(--success-light)', border: '1px solid var(--success)', borderRadius: '8px', color: 'var(--success)', fontSize: '0.85rem', marginBottom: '1.25rem', fontWeight: '600' }}>
+          {successMsg}
+        </div>
+      )}
+
+      {/* STEP 1: CAPTURE MEDIA */}
+      {currentStep === 1 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: '700', margin: '0 0 0.25rem 0' }}>Capture Incident Media</h2>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0 }}>Attach up to 5 photos or a 5-20s video. GPS is highly recommended.</p>
           </div>
 
-          {/* Hidden inputs */}
-          <input
+          <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+            {/* Capture Buttons */}
+            {videoFile === null && captures.length < 5 && (
+              <button 
+                type="button"
+                onClick={() => photoInputRef.current.click()}
+                className="cursor-pointer"
+                aria-label="Capture Photo"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: 'var(--accent)', color: '#ffffff', padding: '0.65rem 1rem', borderRadius: '8px', border: 'none' }}
+              >
+                <CameraIcon /> Snap Photo
+              </button>
+            )}
+
+            {captures.length === 0 && videoFile === null && (
+              <button 
+                type="button"
+                onClick={() => videoInputRef.current.click()}
+                className="cursor-pointer"
+                aria-label="Upload Video"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem', background: '#f0f0f2', color: 'var(--text-primary)', padding: '0.65rem 1rem', borderRadius: '8px', border: '1px solid var(--border)' }}
+              >
+                <VideoIcon /> Upload Video
+              </button>
+            )}
+          </div>
+
+          {/* Hidden HTML Inputs */}
+          <input 
+            type="file" 
             ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            {...(isMobile ? { capture: 'environment' } : {})}
-            multiple
             onChange={handlePhotoCapture}
+            accept="image/*"
+            multiple
+            capture={isMobile ? "environment" : undefined}
             style={{ display: 'none' }}
           />
 
-          <input
+          <input 
+            type="file" 
             ref={videoInputRef}
-            type="file"
-            accept="video/*"
-            {...(isMobile ? { capture: 'environment' } : {})}
             onChange={handleVideoCapture}
+            accept="video/*"
             style={{ display: 'none' }}
           />
 
-          <p style={{ margin: '0.25rem 0', fontSize: '0.75rem', color: 'var(--text-secondary)', textAlign: 'center' }}>
-            {isMobile
-              ? 'Photos: up to 5 captures · Video: 5–20 seconds, max 15MB'
-              : 'Photos: up to 5 files · Video: 5–20 seconds, max 15MB'}
-          </p>
-
-          {gpsNote && (
-            <p style={{ color: 'var(--warning)', fontSize: '0.8rem', fontWeight: '500', margin: '0.5rem 0 0 0', textAlign: 'center' }}>{gpsNote}</p>
-          )}
-
-          {videoError && (
-            <p style={{ color: 'var(--danger)', fontSize: '0.8rem', fontWeight: '500', margin: '0.5rem 0 0 0', textAlign: 'center' }}>{videoError}</p>
-          )}
+          {/* Location status check */}
+          {gpsNote && <div style={{ fontSize: '0.75rem', color: 'var(--warning)', fontWeight: '600' }}>{gpsNote}</div>}
+          {videoError && <div style={{ fontSize: '0.75rem', color: 'var(--danger)', fontWeight: '600' }}>{videoError}</div>}
 
           {/* Previews */}
-          {videoFile && (
-            <div style={{ marginTop: '0.75rem', position: 'relative' }}>
-              <video src={URL.createObjectURL(videoFile)} controls style={{ width: '100%', borderRadius: '6px', maxHeight: '180px', backgroundColor: '#000' }} />
-              <button
-                type="button"
-                onClick={() => setVideoFile(null)}
-                style={{ position: 'absolute', top: 8, right: 8, backgroundColor: 'var(--danger)', border: 'none', color: '#fff', borderRadius: '4px', padding: '0.2rem 0.5rem', cursor: 'pointer', fontSize: '0.75rem' }}
-              >
-                ✕ Remove Video
-              </button>
-            </div>
-          )}
-
           {captures.length > 0 && (
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.75rem', justifyContent: 'center' }}>
-              {captures.map((cap, i) => (
-                <div key={i} style={{ position: 'relative', width: '60px', height: '60px' }}>
-                  <img src={cap.blob} alt="captured preview" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '6px', border: '1px solid var(--border-light)' }} />
-                  {cap.lat ? (
-                    <span style={{ position: 'absolute', bottom: 2, left: 2, background: 'var(--success)', color: '#fff', fontSize: '8px', padding: '1px 3px', borderRadius: '3px', fontWeight: 'bold' }}>📍 GPS</span>
-                  ) : (
-                    <span style={{ position: 'absolute', bottom: 2, left: 2, background: '#aaa', color: '#fff', fontSize: '8px', padding: '1px 3px', borderRadius: '3px', fontWeight: 'bold' }}>No GPS</span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => setCaptures(prev => prev.filter((_, idx) => idx !== i))}
-                    style={{ position: 'absolute', top: -4, right: -4, background: '#1d1d1f', border: 'none', color: '#fff', borderRadius: '50%', cursor: 'pointer', width: '16px', height: '16px', fontSize: '9px', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
+            <div>
+              <span className="label">Photo Queue ({captures.length}/5)</span>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                {captures.map((c, idx) => (
+                  <div key={idx} style={{ position: 'relative', width: '80px', height: '80px', borderRadius: '6px', overflow: 'hidden', border: '1px solid var(--border)' }}>
+                    <img src={c.blob} alt="Thumbnail preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <button 
+                      type="button" 
+                      onClick={() => removePhotoCapture(idx)}
+                      className="cursor-pointer"
+                      aria-label="Remove Photo"
+                      style={{ position: 'absolute', top: '2px', right: '2px', padding: '0.2rem', background: 'rgba(0,0,0,0.6)', color: '#ffffff', borderRadius: '4px' }}
+                    >
+                      <TrashIcon />
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
-          {(captures.length > 0 || videoFile) && (
-            <div style={{ marginTop: '1rem', borderTop: '1px solid var(--border-light)', paddingTop: '1rem' }}>
-              <button
-                type="button"
-                onClick={handleAnalyzeMedia}
-                disabled={analyzing}
-                style={{ width: '100%', padding: '0.5rem', backgroundColor: '#edf4fc', color: 'var(--accent)', border: '1px solid #c8e1ff', borderRadius: '6px', fontSize: '0.85rem', cursor: 'pointer' }}
+          {videoFile && (
+            <div style={{ padding: '0.75rem', border: '1px solid var(--border)', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <div>
+                <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)', display: 'block' }}>{videoFile.name}</strong>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Size: {(videoFile.size / (1024 * 1024)).toFixed(2)} MB</span>
+              </div>
+              <button 
+                type="button" 
+                onClick={removeVideoFile}
+                className="cursor-pointer"
+                aria-label="Remove Video"
+                style={{ padding: '0.35rem', background: 'var(--danger-light)', color: 'var(--danger)', borderRadius: '6px' }}
               >
-                {analyzing ? (videoFile ? 'Uploading video for analysis...' : 'Analyzing media content...') : 'Auto-Generate Details from Media'}
+                <TrashIcon />
               </button>
             </div>
           )}
 
-          {hints && (
-            <div style={{ marginTop: '1rem', padding: '0.75rem', backgroundColor: '#fdf6e2', border: '1px solid #fbeed5', borderRadius: '8px', fontSize: '0.85rem' }}>
-              <strong style={{ color: '#b98d1a', display: 'block', marginBottom: '0.5rem' }}>🤖 AI Suggestions:</strong>
-              {hints.location && (
-                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
-                  📍 Conditions: <strong>{hints.location}</strong> —{' '}
-                  <button type="button" onClick={() => setDescription(prev => prev + (prev ? '\n' : '') + `Conditions: ${hints.location}`)} style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}>Add to description</button>
-                </p>
-              )}
-              {hints.time && (
-                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
-                  🕐 Time: <strong>{hints.time}</strong> —{' '}
-                  <button type="button" onClick={() => setDescription(prev => prev + (prev ? '\n' : '') + `Time: ${hints.time}`)} style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}>Add to description</button>
-                </p>
-              )}
-              {hints.conditions && (
-                <p style={{ margin: '0.25rem 0', color: 'var(--text-primary)' }}>
-                  ☁️ Infrastructure Affected: <strong>{hints.conditions}</strong> —{' '}
-                  <button type="button" onClick={() => setDescription(prev => prev + (prev ? '\n' : '') + `Infrastructure: ${hints.conditions}`)} style={{ background: 'none', border: 'none', color: 'var(--accent)', cursor: 'pointer', padding: 0, textDecoration: 'underline', fontWeight: 'bold' }}>Add to description</button>
-                </p>
+          <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              className="cursor-pointer"
+              disabled={captures.length === 0 && !videoFile}
+              onClick={() => setCurrentStep(2)}
+              style={{ padding: '0.65rem 1.25rem', backgroundColor: 'var(--accent)', color: '#ffffff', borderRadius: '8px', fontWeight: '700', opacity: (captures.length === 0 && !videoFile) ? 0.5 : 1 }}
+            >
+              Continue to Details
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* STEP 2: AI DETAILS ASSESSMENT */}
+      {currentStep === 2 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: '700', margin: '0 0 0.25rem 0' }}>Incident Description & Verification</h2>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0 }}>Provide optional details and let E-Sumbong AI auto-generate details from your media.</p>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="optional-notes">Resident Statement / Rough Note (Optional)</label>
+            <textarea 
+              id="optional-notes"
+              placeholder="e.g. Flooded street making it hard for motorbikes to pass." 
+              value={description} 
+              onChange={e => setDescription(e.target.value)} 
+              rows={4}
+            />
+          </div>
+
+          <button
+            type="button"
+            className="cursor-pointer"
+            onClick={handleAnalyzeMedia}
+            disabled={analyzing}
+            style={{ width: '100%', padding: '0.75rem', backgroundColor: 'var(--accent)', color: '#ffffff', borderRadius: '8px', fontWeight: '700', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', border: 'none' }}
+          >
+            {analyzing ? (
+              <span>Auditing Media Context...</span>
+            ) : (
+              <>
+                <SparklesIcon /> Auto-Generate Incident Details
+              </>
+            )}
+          </button>
+
+          {/* AI generated fields */}
+          {aiPreValidatedAt && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', background: 'var(--bg-primary)', padding: '1rem', borderRadius: '12px', border: '1px solid var(--border-light)' }}>
+              <div>
+                <label className="label" htmlFor="title-verified">Incident Title (AI Scraped)</label>
+                <input 
+                  id="title-verified"
+                  type="text" 
+                  value={title} 
+                  onChange={e => setTitle(e.target.value)} 
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="label" htmlFor="desc-verified">Incident Description (AI Refined)</label>
+                <textarea 
+                  id="desc-verified"
+                  value={description} 
+                  onChange={e => setDescription(e.target.value)} 
+                  required
+                  rows={4}
+                />
+              </div>
+
+              {hints && (
+                <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
+                  <strong>Conditions:</strong> {hints.conditions || 'none'} | <strong>Zone suggestion:</strong> {hints.location || 'none'}
+                </div>
               )}
             </div>
           )}
-        </div>
 
-        <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Title</label>
-          <input type="text" placeholder="Brief description of the issue" value={title} onChange={e => setTitle(e.target.value)} required />
-        </div>
-
-        <div style={{ marginBottom: '1rem' }}>
-          <label className="label">Purok</label>
-          <select value={purok} onChange={e => setPurok(e.target.value)}>
-            <option value="">Select Purok (Optional)</option>
-            <option value="Purok 1">Purok 1</option>
-            <option value="Purok 2">Purok 2</option>
-            <option value="Purok 3">Purok 3</option>
-            <option value="Purok 4">Purok 4</option>
-            <option value="Purok 5">Purok 5</option>
-            <option value="Purok 6">Purok 6</option>
-            <option value="Purok 7">Purok 7</option>
-            <option value="Purok 8">Purok 8</option>
-          </select>
-        </div>
-
-        <div style={{ marginBottom: '1rem' }}>
-          <div className="flex-between" style={{ marginBottom: '0.5rem' }}>
-            <label className="label" style={{ margin: 0 }}>Description</label>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>{description.length}/2000 characters</span>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
+            <button
+              type="button"
+              className="cursor-pointer"
+              onClick={() => setCurrentStep(1)}
+              style={{ padding: '0.65rem 1.25rem', backgroundColor: '#f0f0f2', color: 'var(--text-primary)', borderRadius: '8px', fontWeight: '700', border: '1px solid var(--border)' }}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer"
+              disabled={title.trim().length === 0 || description.trim().length === 0}
+              onClick={() => setCurrentStep(3)}
+              style={{ padding: '0.65rem 1.25rem', backgroundColor: 'var(--accent)', color: '#ffffff', borderRadius: '8px', fontWeight: '700', opacity: (title.trim().length === 0 || description.trim().length === 0) ? 0.5 : 1 }}
+            >
+              Confirm Zone
+            </button>
           </div>
-          <textarea placeholder="Provide specific details about the location, scale, and context of the incident..." value={description} onChange={e => setDescription(e.target.value)} maxLength={2000} required rows={4} />
         </div>
+      )}
 
-        <button type="submit" disabled={loading} style={{ width: '100%', padding: '0.8rem', backgroundColor: 'var(--accent)', color: '#fff', border: 'none', borderRadius: '8px', fontWeight: '600', cursor: 'pointer', fontSize: '0.95rem' }}>
-          {loading ? 'Submitting...' : 'Submit Report'}
-        </button>
-      </form>
+      {/* STEP 3: SUBMIT AND MAP ZONE */}
+      {currentStep === 3 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: '700', margin: '0 0 0.25rem 0' }}>Confirm Location Zone (Purok)</h2>
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: 0 }}>Map the incident to one of Barangay Camaman-an's zones (Purok 1–8).</p>
+          </div>
+
+          <div>
+            <label className="label" htmlFor="purok-selector">Incident Location Zone</label>
+            <select 
+              id="purok-selector"
+              value={purok} 
+              onChange={e => setPurok(e.target.value)} 
+              required
+            >
+              <option value="">Select Purok Zone</option>
+              <option value="Purok 1">Purok 1</option>
+              <option value="Purok 2">Purok 2</option>
+              <option value="Purok 3">Purok 3</option>
+              <option value="Purok 4">Purok 4</option>
+              <option value="Purok 5">Purok 5</option>
+              <option value="Purok 6">Purok 6</option>
+              <option value="Purok 7">Purok 7</option>
+              <option value="Purok 8">Purok 8</option>
+            </select>
+          </div>
+
+          {flaggedForReview && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'var(--danger-light)', border: '1px solid var(--danger)', padding: '0.75rem', borderRadius: '8px', color: 'var(--danger)', fontSize: '0.8rem', fontWeight: '600' }}>
+              <ShieldAlertIcon /> <strong>Review Queue Flagged:</strong> {flagReason || 'Artificially generated media suspected. Submission routes to review.'}
+            </div>
+          )}
+
+          <div style={{ border: '1px solid var(--border-light)', borderRadius: '12px', padding: '1rem', background: 'var(--bg-primary)' }}>
+            <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: '700', display: 'block', marginBottom: '0.5rem' }}>Final Submission Review</span>
+            <strong style={{ fontSize: '0.95rem', display: 'block', color: 'var(--text-primary)', marginBottom: '0.2rem' }}>{title}</strong>
+            <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: '1.4' }}>{description}</p>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '1rem' }}>
+            <button
+              type="button"
+              className="cursor-pointer"
+              onClick={() => setCurrentStep(2)}
+              style={{ padding: '0.65rem 1.25rem', backgroundColor: '#f0f0f2', color: 'var(--text-primary)', borderRadius: '8px', fontWeight: '700', border: '1px solid var(--border)' }}
+            >
+              Back
+            </button>
+            <button
+              type="button"
+              className="cursor-pointer"
+              disabled={loading || purok === ''}
+              onClick={handleSubmitReport}
+              style={{ padding: '0.65rem 1.5rem', backgroundColor: 'var(--success)', color: '#ffffff', borderRadius: '8px', fontWeight: '700', opacity: (loading || purok === '') ? 0.5 : 1, border: 'none' }}
+            >
+              {loading ? 'Submitting Report...' : 'Publish Incident Report'}
+            </button>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
