@@ -107,3 +107,23 @@ memory_limit = 256M
 Tasks are registered in `routes/console.php` using the Laravel Schedule Facade:
 * **Weekly Briefing:** `ai:weekly-briefing` (Every Monday at 7:00 AM)
 * **Geohotspots Detection:** `ai:detect-hotspots` (Daily at 6:00 AM)
+
+---
+
+## 7. Production Queue Monitoring (Supervisor)
+
+To keep the `queue:work` process running continuously in production environments (like Docker containers or Linux servers), a Supervisor configuration is defined at `backend/supervisor/laravel-worker.conf`.
+
+### Installation and Start Instructions
+1. Install Supervisor on the production server (e.g. `sudo apt-get install supervisor`).
+2. Copy the configuration file to the Supervisor configurations folder:
+   ```bash
+   cp backend/supervisor/laravel-worker.conf /etc/supervisor/conf.d/laravel-worker.conf
+   ```
+3. Update and start the Supervisor services:
+   ```bash
+   sudo supervisorctl reread
+   sudo supervisorctl update
+   sudo supervisorctl start laravel-worker:*
+   ```
+
