@@ -1,8 +1,10 @@
 version: '3.8'
 services:
   backend:
-    image: php:8.3-fpm
-    container_name: esumbong_backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ereport_backend
     volumes:
       - ./backend:/var/www/html
     ports:
@@ -11,20 +13,20 @@ services:
       - DB_CONNECTION=pgsql
       - DB_HOST=postgres
       - DB_PORT=5432
-      - DB_DATABASE=esumbong
+      - DB_DATABASE=ereport_kay_kap
       - DB_USERNAME=postgres
       - DB_PASSWORD=secret
   postgres:
     image: postgres:15
-    container_name: esumbong_db
+    container_name: ereport_db
     ports:
       - "5432:5432"
     environment:
-      - POSTGRES_DB=esumbong
+      - POSTGRES_DB=ereport_kay_kap
       - POSTGRES_PASSWORD=secret
   frontend:
     image: node:20
-    container_name: esumbong_frontend
+    container_name: ereport_frontend
     volumes:
       - ./frontend:/app
     ports:

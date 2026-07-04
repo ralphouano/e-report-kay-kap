@@ -1,9 +1,26 @@
+# Dependencies
 /backend/vendor/
 /backend/node_modules/
-/backend/.env
-/backend/storage/*.key
 /frontend/node_modules/
+
+# Builds and environment files
 /frontend/dist/
+/backend/.env
 /frontend/.env
-.superpowers/
+/backend/storage/*.key
 .env
+.env.*
+!.env.example
+
+# IDEs & System files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+.phpunit.result.cache
+.phpunit.cache/
+
+# Superpowers and skill dependencies
+.superpowers/
+docs/superpowers
