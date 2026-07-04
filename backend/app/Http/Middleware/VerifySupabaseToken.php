@@ -19,6 +19,7 @@ class VerifySupabaseToken
         }
 
         $jwtToken = substr($authHeader, 7);
+        JWT::$leeway = 120; // 2 minutes leeway for clock skew
 
         try {
             // Fetch and cache the JWKS public keys from Supabase (1 hour TTL)
